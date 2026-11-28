@@ -7,7 +7,7 @@
 import type { GateResult, EntityType } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
-import { detectNames } from './detect/names';
+import { detectNames, suggestNamePairs } from './detect/names';
 import { detectPolicy, type PolicyPack } from './detect/policy';
 import { detectNano } from './detect/nano';
 import { keyOf, flexiblePattern } from './vault';
@@ -33,8 +33,16 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
     detail: leaked.length ? `Still present: ${leaked.map(mask).join(', ')}` : `${vault.size} protected value(s) checked`,
   });
 
-  // Lock 2: rules re-scan of what would leave
-  const rescans = [...detectRules(sealed), ...detectPolicy(sealed, opts.policy)].filter((s) => !isFake(s.value, s.type) && s.type !== 'DATE');
+  // Lock 2: rules re-scan of what would leave. A hit is only excused when it sits INSIDE a fake
+  // we placed there (by position), never because its text happens to appear in some fake.
+  const fakeRanges: [number, number][] = [];
+  const lower = sealed.toLowerCase();
+  for (const f of fakes) {
+    const fl = f.toLowerCase();
+    for (let i = lower.indexOf(fl); fl && i !== -1; i = lower.indexOf(fl, i + 1)) fakeRanges.push([i, i + fl.length]);
+  }
+  const insideFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start >= a && s.end <= b);
+  const rescans = [...detectRules(sealed), ...detectPolicy(sealed, opts.policy)].filter((s) => !insideFake(s) && s.type !== 'DATE');
   checks.push({
     name: 'Rules re-scan clean',
     passed: rescans.length === 0,
@@ -42,7 +50,8 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   });
 
   // Soft check: names heuristic (suggest, don't block: higher false-positive rate)
-  for (const s of detectNames(sealed)) if (!isFake(s.value, 'PERSON')) suggestions.push({ text: s.value, type: 'PERSON', by: 'rule' });
+  for (const s of [...detectNames(sealed), ...suggestNamePairs(sealed)].filter((s) => !insideFake(s)))
+    if (!isFake(s.value, 'PERSON')) suggestions.push({ text: s.value, type: 'PERSON', by: 'rule' });
 
   // Second opinion from Gemini Nano, on device
   if (opts.useNano) {

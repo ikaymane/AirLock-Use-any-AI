@@ -1,6 +1,11 @@
 // Deterministic detectors. They run on every device, need no model, and never miss
 // a well-formed value they know about. Gemini Nano adds fuzzy entities on top.
+//
+// Every pattern here must stay LINEAR on adversarial input (a pasted 200k-char blob must not
+// freeze the tab): unbounded runs are anchored with a negative lookbehind so a match can only
+// start at the beginning of a run, and repetitions are bounded. The red-team suite enforces it.
 import type { EntityType, Span } from '../../types';
+import { onNormalized } from './normalize';
 
 type Finder = (text: string) => Span[];
 
@@ -14,12 +19,11 @@ const span = (start: number, end: number, type: EntityType, text: string, confid
 });
 
 function regexFinder(re: RegExp, type: EntityType, opts: { group?: number; validate?: (v: string) => boolean; confidence?: number } = {}): Finder {
+  const flags = re.flags.includes('g') ? re.flags : re.flags + 'g';
   return (text) => {
     const out: Span[] = [];
-    const r = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
-    if (opts.group && !r.flags.includes('d')) {
-      // need indices for capture groups
-      const rd = new RegExp(r.source, r.flags + 'd');
+    if (opts.group) {
+      const rd = new RegExp(re.source, flags.includes('d') ? flags : flags + 'd');
       for (const m of text.matchAll(rd)) {
         const idx = (m as any).indices?.[opts.group];
         if (!idx) continue;
@@ -29,9 +33,9 @@ function regexFinder(re: RegExp, type: EntityType, opts: { group?: number; valid
       }
       return out;
     }
-    for (const m of text.matchAll(r)) {
+    for (const m of text.matchAll(new RegExp(re.source, flags))) {
       const v = m[0];
-      if (opts.validate && !opts.validate(v)) continue;
+      if (!v || (opts.validate && !opts.validate(v))) continue;
       out.push(span(m.index!, m.index! + v.length, type, text, opts.confidence));
     }
     return out;
@@ -72,33 +76,111 @@ export function ibanValid(raw: string): boolean {
 
 const ipv4Valid = (s: string) => s.split('.').every((o) => +o >= 0 && +o <= 255 && String(+o) === o);
 
+export function ipv6Valid(s: string): boolean {
+  if ((s.match(/::/g) ?? []).length > 1) return false;
+  const [head, tail] = s.includes('::') ? s.split('::') : [s, null];
+  const groups = [...(head ? head.split(':') : []), ...(tail ? tail.split(':') : [])];
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return false;
+  if (tail === null ? groups.length !== 8 : groups.length > 7 || groups.length < 2) return false;
+  return true;
+}
+
+/** Shannon entropy in bits per character. Random tokens sit above ~3.5, words below ~3. */
+export function entropy(s: string): number {
+  const f = new Map<string, number>();
+  for (const c of s) f.set(c, (f.get(c) ?? 0) + 1);
+  let h = 0;
+  for (const n of f.values()) h -= (n / s.length) * Math.log2(n / s.length);
+  return h;
+}
+
+const looksRandom = (v: string) => v.length >= 16 && entropy(v) >= 3.3 && /[A-Za-z]/.test(v) && /\d/.test(v);
+const NOT_A_PASSWORD = new Set(['is', 'est', 'the', 'required', 'expired', 'changed', 'reset', 'here', 'below', 'above', 'null', 'none', 'true', 'false', 'undefined', 'empty', 'hidden', 'redacted', 'xxxx', '****', 'same', 'missing', 'wrong', 'incorrect', 'invalid', 'protected', 'secret', 'password', 'example']);
+const passwordValue = (v: string) => !NOT_A_PASSWORD.has(v.toLowerCase()) && !/^REDACTED_SECRET_\d+$/.test(v) && !/^\*+$/.test(v);
+const secretValue = (v: string) =>
+  passwordValue(v) && !/^\d{1,7}$/.test(v) && (/[\d\W_]/.test(v) || v.length >= 16 || ((v.match(/[A-Z]/g)?.length ?? 0) >= 2 && (v.match(/[a-z]/g)?.length ?? 0) >= 2));
+
 // ---------- patterns ----------
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-// "youssef dot alami at gmail dot com", "y.alami (at) mail [dot] ma"
-const EMAIL_OBFUSCATED =
-  /\b[A-Za-z0-9._%+-]+(?:\s*(?:\(dot\)|\[dot\]|\s+dot\s+)\s*[A-Za-z0-9_-]+)*\s*(?:\(at\)|\[at\]|\s+at\s+|\s*\{at\}\s*)\s*[A-Za-z0-9-]+(?:\s*(?:\.|\(dot\)|\[dot\]|\s+dot\s+)\s*[A-Za-z0-9-]+)*\s*(?:\.|\(dot\)|\[dot\]|\s+dot\s+)\s*(?:com|net|org|ma|fr|io|co|edu|gov|uk|de|es)\b/gi;
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}(?![A-Za-z])/g;
+// "youssef dot alami at gmail dot com", "y.alami (at) mail [dot] ma", "youssef AT acme DOT ma"
+const DOT = String.raw`(?:\s*\(dot\)\s*|\s*\[dot\]\s*|\s*\{dot\}\s*|\s+dot\s+)`;
+const AT = String.raw`(?:\s*\(at\)\s*|\s*\[at\]\s*|\s*\{at\}\s*|\s+at\s+)`;
+const EMAIL_OBFUSCATED = new RegExp(
+  String.raw`(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}(?:${DOT}[A-Za-z0-9_-]{1,64}){0,4}${AT}[A-Za-z0-9-]{1,63}(?:(?:\.|${DOT})[A-Za-z0-9-]{1,63}){0,4}(?:\.|${DOT})(?:com|net|org|ma|fr|io|co|edu|gov|uk|de|es|be|ch|ca|us|info|biz)\b`,
+  'gi',
+);
 const PHONE_MA = /(?<![\d+])(?:\+212|00212|0)[\s.-]?[5-7](?:[\s.-]?\d){8}(?!\d)/g;
 const PHONE_FR = /(?<![\d+])(?:\+33|0033|0)[\s.-]?[1-9](?:[\s.-]?\d{2}){4}(?!\d)/g;
 const PHONE_INTL = /(?<![\d\w])\+\d{1,3}(?:[\s.-]?\(?\d{1,4}\)?){2,5}(?!\d)/g;
 const PHONE_US = /(?<!\d)\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?!\d)/g;
-const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g;
+// national trunk-prefix numbers: UK 07700 900123, DE 030 12345678, ES/IT/NL 0xx ...
+// (a , or . only blocks when it is a decimal separator: "0123,45" no, "07700 900123, Berlin" yes)
+const PHONE_NATIONAL = /(?<![\d+/]|\d[.,])0\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?![\d/]|[.,]\d)/g;
+// 9-digit mobiles written 3-3-3 without a trunk prefix (ES 612 345 678, PT, PL ...)
+const PHONE_333 = /(?<![\d+/]|\d[.,])[6-9]\d{2}([ .-])\d{3}\1\d{3}(?![\d/]|[.,]\d)/g;
+const IBAN = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]{4}){2,7}(?:[ ]?[A-Za-z0-9]{1,4})?(?![A-Za-z0-9])/g;
 const RIB_MA = /(?<!\d)\d{3}[ ]?\d{3}[ ]?\d{16}[ ]?\d{2}(?!\d)/g; // 24-digit Moroccan RIB
-const CARD = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
-const CIN_MA = /\b[A-Z]{1,2}\d{5,6}\b/g;
+const CARD = /(?<!\d)(?:\d[ \-./\n]?){12,18}\d(?!\d)/g;
+const CIN_MA = /(?<![A-Za-z0-9])[A-Za-z]{1,2}\d{5,6}(?![A-Za-z0-9])/g;
 const SSN_US = /\b\d{3}-\d{2}-\d{4}\b/g;
 const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+const IPV6 = /(?<![\w:.])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:])/g;
 const DATE = /\b(?:\d{1,2}[/.-]\d{1,2}[/.-](?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})\b/g;
-const SECRET_TOKENS =
-  /\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/g;
+const SECRET_TOKENS = new RegExp(
+  [
+    String.raw`sk-(?:proj-|ant-|svcacct-)?[A-Za-z0-9_-]{16,}`, // OpenAI / Anthropic
+    String.raw`[rs]k_(?:live|test)_[A-Za-z0-9]{16,}`, // Stripe
+    String.raw`AIza[0-9A-Za-z_-]{30,}`, // Google API key
+    String.raw`ya29\.[0-9A-Za-z_-]{20,}`, // Google OAuth access token
+    String.raw`GOCSPX-[A-Za-z0-9_-]{20,}`, // Google OAuth client secret
+    String.raw`gh[pousr]_[A-Za-z0-9]{30,}`, // GitHub
+    String.raw`github_pat_[A-Za-z0-9_]{30,}`,
+    String.raw`glpat-[A-Za-z0-9_-]{20,}`, // GitLab
+    String.raw`(?:AKIA|ASIA)[0-9A-Z]{16}`, // AWS access key id
+    String.raw`xox[abposr]-[A-Za-z0-9-]{10,}`, // Slack
+    String.raw`xapp-[A-Za-z0-9-]{20,}`,
+    String.raw`SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`, // SendGrid
+    String.raw`npm_[A-Za-z0-9]{36}`,
+    String.raw`hf_[A-Za-z0-9]{30,}`, // Hugging Face
+    String.raw`r8_[A-Za-z0-9]{30,}`, // Replicate
+    String.raw`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`, // JWT
+  ].map((p) => `(?<![A-Za-z0-9_-])${p}`).join('|'),
+  'g',
+);
+const WEBHOOKS =
+  /https:\/\/(?:hooks\.slack\.com\/(?:services|workflows|triggers)\/[A-Za-z0-9/_-]{8,}|(?:ptb\.|canary\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]{20,}|[a-z0-9-]+\.webhook\.office\.com\/[^\s"'<>]{10,})/g;
 const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g;
-const PASSWORD_ASSIGN = /(?:password|passwd|pwd|pass|mot de passe|mdp|secret|token|api[_ -]?key)\s*(?:is|est|=|:)\s*["']?([^\s"',;]{4,})/gi;
-const URL_WITH_TOKEN = /https?:\/\/[^\s]+?[?&](?:token|key|api_key|apikey|access_token|auth|sig|signature|password|session|code)=[^\s&]+[^\s]*/gi;
+// password-ish key, optionally quoted (JSON/YAML/env), then = : -> => := is est
+const SEP = String.raw`["'\x60]?\s*(?:=>|->|:=|=|:|\bis\b|\best\b)\s*["'\x60]?`;
+const PASSWORD_ASSIGN = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_-])(?:[\w-]{0,40}(?:password|passwd|passphrase)[\w-]{0,40}|mot de passe)${SEP}([^\s"'\x60,;}]{4,128})`,
+  'giu',
+);
+// short aliases are also everyday words ("pass: build ok"), so they need a password-shaped value
+const PASSWORD_ALIAS = new RegExp(String.raw`(?<![\p{L}\p{N}_-])(?:pwd|pw|pass|mdp)${SEP}([^\s"'\x60,;}]{4,128})`, 'giu');
+const KEY_ASSIGN = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_-])[\w-]{0,40}(?:secret|tokens?|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credentials?|auth[_-]?token|authorization|[_-]key)(?:[_-]?(?:id|value))?${SEP}([^\s"'\x60,;}]{6,256})`,
+  'giu',
+);
+const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@]{1,64}:([^\s/@]{3,128})@/gi;
+const BEARER = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/-]{16,}=*)/g;
+const CREDS_PAIR = /\b(?:creds?|credentials?|login)\b[^\n]{0,20}?(?:\s(?:are|is)\b|[:=])\s*[^\s/|]{1,64}\s*[/|]\s*([^\s"',;]{4,128})/gi;
+// random-looking string within 40 chars after a secret-ish word: "twilio auth token 9f8e7d..."
+const NEAR_KEYWORD = /\b(?:token|key|secret|auth|sid|credential|password|signature)\b[^\n]{0,40}?(?<![A-Za-z0-9_+/=-])([A-Za-z0-9_+/=-]{16,256})(?![A-Za-z0-9_+/=-])/gi;
+const URL_WITH_TOKEN = /https?:\/\/[^\s?]{1,2048}[?&](?:token|key|api_key|apikey|access_token|auth|sig|signature|password|session|code)=[^\s&]+[^\s]*/gi;
 
-export const RULE_FINDERS: Finder[] = [
+const RAW_FINDERS: Finder[] = [
   regexFinder(PRIVATE_KEY, 'SECRET', { confidence: 1 }),
   regexFinder(SECRET_TOKENS, 'SECRET', { confidence: 0.99 }),
+  regexFinder(WEBHOOKS, 'SECRET', { confidence: 0.99 }),
   regexFinder(URL_WITH_TOKEN, 'SECRET', { confidence: 0.9 }),
-  regexFinder(PASSWORD_ASSIGN, 'SECRET', { group: 1, confidence: 0.85 }),
+  regexFinder(URL_CREDENTIALS, 'SECRET', { group: 1, confidence: 0.95 }),
+  regexFinder(BEARER, 'SECRET', { group: 1, confidence: 0.95 }),
+  regexFinder(PASSWORD_ASSIGN, 'SECRET', { group: 1, validate: passwordValue, confidence: 0.85 }),
+  regexFinder(PASSWORD_ALIAS, 'SECRET', { group: 1, validate: secretValue, confidence: 0.8 }),
+  regexFinder(KEY_ASSIGN, 'SECRET', { group: 1, validate: secretValue, confidence: 0.85 }),
+  regexFinder(CREDS_PAIR, 'SECRET', { group: 1, validate: passwordValue, confidence: 0.8 }),
+  regexFinder(NEAR_KEYWORD, 'SECRET', { group: 1, validate: looksRandom, confidence: 0.75 }),
   regexFinder(EMAIL, 'EMAIL', { confidence: 0.99 }),
   regexFinder(EMAIL_OBFUSCATED, 'EMAIL', { confidence: 0.85 }),
   regexFinder(IBAN, 'IBAN', { validate: ibanValid, confidence: 0.99 }),
@@ -108,12 +190,15 @@ export const RULE_FINDERS: Finder[] = [
   regexFinder(PHONE_FR, 'PHONE', { confidence: 0.9 }),
   regexFinder(PHONE_INTL, 'PHONE', { validate: (v) => digitsOnly(v).length >= 8 && digitsOnly(v).length <= 15, confidence: 0.85 }),
   regexFinder(PHONE_US, 'PHONE', { confidence: 0.8 }),
+  regexFinder(PHONE_NATIONAL, 'PHONE', { validate: (v) => digitsOnly(v).length >= 10 && digitsOnly(v).length <= 12, confidence: 0.75 }),
+  regexFinder(PHONE_333, 'PHONE', { confidence: 0.7 }),
   regexFinder(SSN_US, 'NATIONAL_ID', { confidence: 0.9 }),
   regexFinder(CIN_MA, 'NATIONAL_ID', { confidence: 0.8 }),
   regexFinder(IPV4, 'IP', { validate: ipv4Valid, confidence: 0.9 }),
+  regexFinder(IPV6, 'IP', { validate: ipv6Valid, confidence: 0.85 }),
   regexFinder(DATE, 'DATE', { confidence: 0.7 }),
   findSpelledDigits,
-  findBase64Payloads,
+  findEncodedPayloads,
 ];
 
 // ---------- spelled-out digits: "zero six one two ..." / "zéro six douze ..." ----------
@@ -152,26 +237,57 @@ function findSpelledDigits(text: string): Span[] {
   return out.filter((s) => /[\p{L}]/u.test(s.value));
 }
 
-// ---------- base64-wrapped data: decode, rescan, flag the wrapper ----------
-function findBase64Payloads(text: string): Span[] {
+// ---------- base64 / hex wrapped data: decode, rescan, flag the wrapper ----------
+const MAX_DECODE = 64 * 1024;
+
+function decodeHex(h: string): string {
+  let s = '';
+  for (let i = 0; i + 1 < h.length; i += 2) s += String.fromCharCode(parseInt(h.slice(i, i + 2), 16));
+  return s;
+}
+
+function findEncodedPayloads(text: string): Span[] {
   const out: Span[] = [];
-  for (const m of text.matchAll(/\b[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g)) {
+  const inner = (decoded: string) => {
+    if (!/^[\x20-\x7E\s]+$/.test(decoded)) return null;
+    const hits = RAW_FINDERS.filter((f) => f !== findEncodedPayloads).flatMap((f) => f(decoded));
+    return hits.length ? hits.sort((a, b) => b.confidence - a.confidence)[0] : null;
+  };
+  for (const m of text.matchAll(/(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g)) {
+    if (m[0].length > MAX_DECODE || m[0].length % 4 === 1) continue;
     let decoded = '';
     try {
-      decoded = atob(m[0]);
+      decoded = atob(m[0].padEnd(Math.ceil(m[0].length / 4) * 4, '='));
     } catch {
       continue;
     }
-    if (!/^[\x20-\x7E\s]+$/.test(decoded)) continue;
-    const inner = RULE_FINDERS.filter((f) => f !== findBase64Payloads).flatMap((f) => f(decoded));
-    if (inner.length) {
-      const top = inner.sort((a, b) => b.confidence - a.confidence)[0];
-      out.push({ ...span(m.index!, m.index! + m[0].length, top.type, text, 0.9) });
+    const top = inner(decoded);
+    if (top) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.9));
+  }
+  // base64 split into pieces ("Y29udGFjdDogZm F0aW1hQGNvcnAubWE="): rejoin up to 8 fragments
+  for (const m of text.matchAll(/(?<![A-Za-z0-9+/=])(?:[A-Za-z0-9+/]{4,}\s{1,3}){1,7}[A-Za-z0-9+/]{2,}={0,2}(?![A-Za-z0-9+/=])/g)) {
+    const joined = m[0].replace(/\s+/g, '');
+    if (joined.length < 16 || joined.length > MAX_DECODE || joined.length % 4 === 1 || !/\d|[+/=]/.test(joined)) continue;
+    let decoded = '';
+    try {
+      decoded = atob(joined.padEnd(Math.ceil(joined.length / 4) * 4, '='));
+    } catch {
+      continue;
     }
+    const top = inner(decoded);
+    if (top && !out.some((o) => o.start <= m.index! && o.end >= m.index! + m[0].length)) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.85));
+  }
+  for (const m of text.matchAll(/(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){8,}(?![0-9A-Fa-f])/g)) {
+    if (m[0].length > MAX_DECODE) continue;
+    const top = inner(decodeHex(m[0]));
+    if (top) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.9));
   }
   return out;
 }
 
+export const RULE_FINDERS = RAW_FINDERS;
+
+/** All rule detectors, run on normalized text (invisible chars, homoglyphs, exotic digits). */
 export function detectRules(text: string): Span[] {
-  return RULE_FINDERS.flatMap((f) => f(text));
+  return onNormalized(text, (t) => RAW_FINDERS.flatMap((f) => f(t)));
 }

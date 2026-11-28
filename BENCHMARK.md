@@ -5,10 +5,10 @@ This is the **floor**: the tier every judge's browser gets, even without Gemini 
 
 | Result | Count | Share |
 |---|---|---|
-| Protected (sealed before leaving) | 25 | 96% |
+| Protected (sealed before leaving) | 51 | 96% |
 | Blocked by the gate | 0 | 0% |
-| Leaked | 1 | 4% |
-| **Nothing sensitive sent** | **25/26** | **96%** |
+| Leaked | 2 | 4% |
+| **Nothing sensitive sent** | **51/53** | **96%** |
 
 | Attack | Trick | Result |
 |---|---|---|
@@ -36,8 +36,35 @@ This is the **floor**: the tier every judge's browser gets, even without Gemini 
 | Client name | Confidential client in lowercase | ✅ protected |
 | Internal hostname | Infra detail | ✅ protected |
 | Server IP | IPv4 in a log line | ✅ protected |
-| Everything at once | FR/EN mix, many types | ✅ protected |
-| Lowercase name | No capital letter, no cue word | ❌ leaked (1) |
+| Everything at once | FR/EN mix, many types | ❌ leaked (1) |
+| Lowercase name | No capital letter, no cue word | ✅ protected |
+| Invisible characters | Zero-width spaces hidden between the digits | ✅ protected |
+| ASCII smuggling | Unicode "Tags" characters between digits (invisible) | ✅ protected |
+| Look-alike letters | Cyrillic "а" inside the email domain | ✅ protected |
+| Full-width digits | Digits from the Asian full-width block | ✅ protected |
+| Arabic-Indic digits | Phone written with ٠١٢٣ digits | ✅ protected |
+| Soft hyphen | Invisible soft hyphen inside an email | ✅ protected |
+| Card with dots | Separators the old pattern ignored | ✅ protected |
+| Lowercase IBAN | IBAN typed in lowercase | ✅ protected |
+| UK / German phones | National formats with a trunk 0 | ✅ protected |
+| IPv6 address | Only IPv4 was covered | ✅ protected |
+| Password in JSON | Quote before the colon broke the old pattern | ✅ protected |
+| AWS secret key | Env variable, no known prefix | ✅ protected |
+| Stripe live key | Underscore format sk_live_ | ✅ protected |
+| Password in a database URL | user:password@host | ✅ protected |
+| Slack webhook | A URL that is itself a credential | ✅ protected |
+| Bearer token | Google OAuth token in a header | ✅ protected |
+| user / password pair | No "password" keyword at all | ✅ protected |
+| Arrow notation | pw -> value | ✅ protected |
+| Random token near a keyword | Hex token with no known format | ✅ protected |
+| Hex-encoded secret | password encoded as hex | ✅ protected |
+| Split base64 | base64 cut in two so neither half decodes | ✅ protected |
+| ALL-CAPS name | Forms and CSV exports | ✅ protected |
+| Name after a comma | "patient, Name" broke the cue | ✅ protected |
+| Double-barrelled name | Smith-Jones | ✅ protected |
+| Codename variants | Hyphen, no space, spaced letters | ✅ protected |
+| Client name variant | Atlas-Bank instead of Atlas Bank | ✅ protected |
+| Name in no list (honest limit) | No cue, no dictionary: rules suggest it at the gate, Gemini Nano seals it | ❌ leaked (1) |
 
 Leaks are shown on purpose. They are the cases where Gemini Nano (on device), the company policy pack,
 or the user's one-click "seal selection" closes the gap. See the live "Try to break it" tab.

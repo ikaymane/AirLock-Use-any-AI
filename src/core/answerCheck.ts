@@ -1,6 +1,7 @@
 // Checks the cloud's answer on the way back in, on device.
 import type { AnswerFlag } from '../types';
 import { detectRules } from './detect/rules';
+import { countInvisible, decodeTags } from './detect/normalize';
 
 const RISKY_INSTRUCTIONS = [
   /ignore (all )?(previous|prior|above) instructions/i,
@@ -22,5 +23,16 @@ export function checkAnswer(answer: string, sealedSent: string, unrestored: stri
   }
   for (const s of detectRules(answer).filter((s) => s.type === 'SECRET' && !s.value.startsWith('REDACTED_SECRET')))
     flags.push({ kind: 'secret', text: s.value.slice(0, 12) + '…', detail: 'Answer contains something that looks like a credential.' });
+  // ASCII smuggling: instructions hidden in Unicode Tags / zero-width characters are invisible
+  // to the reader but readable by the next model or agent that ingests this answer
+  const hidden = countInvisible(answer);
+  if (hidden) {
+    const smuggled = decodeTags(answer).trim();
+    flags.push({
+      kind: 'hidden',
+      text: smuggled ? `"${smuggled.slice(0, 80)}${smuggled.length > 80 ? '…' : ''}"` : `${hidden} invisible character(s)`,
+      detail: 'Hidden characters in the answer (possible prompt injection). They were removed from what you see.',
+    });
+  }
   return flags;
 }

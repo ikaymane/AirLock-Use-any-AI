@@ -24,14 +24,14 @@ The **Router** panel shows every step live: where it ran, why, how long it took,
 
 ### Weak spots we turned into features
 
-- **"Most browsers don't have Gemini Nano."** Detection is tiered. The rules + policy tier runs everywhere and stops 25/26 of our attacks on its own. Nano adds fuzzy entities when available. Detection **never** falls back to the cloud: the local model is `ONLY_ON_DEVICE`, and any non-local result is refused.
+- **"Most browsers don't have Gemini Nano."** Detection is tiered. The rules + policy tier runs everywhere and stops 52/53 of our attacks on its own (the one miss, a name in no dictionary, is flagged at the gate). Nano adds fuzzy entities when available. Detection **never** falls back to the cloud: the local model is `ONLY_ON_DEVICE`, and any non-local result is refused.
 - **"A leak check can only catch what it sees."** That's true, so Airlock uses a *double lock*:
   1. No real value from the vault may remain. Matching ignores separators and accents.
   2. A full rules re-scan of the sealed text must come back clean.
   3. Nano gives a second opinion.
   4. You see exactly **what Google will see** before sending, and can seal any selection in one click.
 - **"Fakes might not come back."** Restoring tolerates reformatting: `+212 6 33 58 70 37` still matches `+212633587037`. If the AI changes a placeholder beyond recognition, the answer check flags it instead of hiding it.
-- **"Trust us" is not security.** The **Try to break it** tab attacks Airlock live with 26 tricks: obfuscated emails, spelled-out numbers, Arabic and Darija names, base64, keys in code, and more. The score is shown honestly, leaks included. See [BENCHMARK.md](BENCHMARK.md).
+- **"Trust us" is not security.** The **Try to break it** tab attacks Airlock live with 53 tricks: obfuscated emails, invisible characters, look-alike letters, spelled-out numbers, Arabic and Darija names, base64, keys in code, and more. The score is shown honestly, leaks included. See [BENCHMARK.md](BENCHMARK.md).
 
 ### Five shields, one layer
 

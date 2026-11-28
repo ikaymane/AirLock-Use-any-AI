@@ -52,7 +52,7 @@ export interface GateResult {
 }
 
 export interface AnswerFlag {
-  kind: 'unrestored' | 'link' | 'instruction' | 'secret';
+  kind: 'unrestored' | 'link' | 'instruction' | 'secret' | 'hidden';
   text: string;
   detail: string;
 }
@@ -79,7 +79,11 @@ export interface Receipt {
   restore: { restored: number; total: number; unrestored: string[] };
   answerFlags: AnswerFlag[];
   prevHash: string;
+  /** fingerprint of the device signing key (ECDSA P-256) */
+  keyId?: string;
   hash: string;
+  /** base64 ECDSA signature over `hash` */
+  sig?: string;
 }
 
 export interface Turn {

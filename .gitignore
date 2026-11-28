@@ -5,3 +5,7 @@ dist
 .firebase
 *.log
 *.tsbuildinfo
+
+# secrets: App Check debug tokens and any local token notes
+*[Tt]oken*.txt
+*debug*token*
