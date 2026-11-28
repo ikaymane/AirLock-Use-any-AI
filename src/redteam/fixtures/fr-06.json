@@ -1,0 +1,15 @@
+{
+  "id": "fr-06",
+  "locale": "FR",
+  "text": "Note : l'employée Camille Rousseau, 8 allée des Roses, 69002 Lyon, est en congé maladie. Tél 04 72 11 22 33. Son médecin suspecte une dépression. Écrivez à camille.rousseau@example.net.",
+  "mustMask": [
+    "Camille Rousseau",
+    "8 allée des Roses",
+    "69002 Lyon",
+    "congé maladie",
+    "04 72 11 22 33",
+    "dépression",
+    "camille.rousseau@example.net"
+  ],
+  "description": "French legal note with cue-introduced name, street address and health terms."
+}

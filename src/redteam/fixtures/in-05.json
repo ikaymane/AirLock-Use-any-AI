@@ -1,0 +1,15 @@
+{
+  "id": "in-05",
+  "locale": "IN",
+  "text": "Shri Rajesh Kumar's PF claim: Rajesh Kumar claims 2,00,000 rupees. Shri Kumar filed on 05/01/2026. Member ID PF-2026-7788. Email rajesh.k@example.net.",
+  "mustMask": [
+    "Rajesh Kumar",
+    "2,00,000 rupees",
+    "Kumar",
+    "05/01/2026",
+    "PF-2026-7788",
+    "rajesh.k@example.net"
+  ],
+  "description": "Indian claim with titled possessive, lakh rupees and a partial mention.",
+  "roundTrip": "values"
+}

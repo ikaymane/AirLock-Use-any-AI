@@ -1,0 +1,17 @@
+{
+  "id": "uk-06",
+  "locale": "UK",
+  "text": "Tenancy: landlord Susan Price lets 8 Willow Lane, Oxford OX2 6DP to tenant Daniel Okafor. Rent £950 per month, deposit £1,097. Daniel moved in on 1 September 2026. Contact daniel.okafor@example.net.",
+  "mustMask": [
+    "Susan Price",
+    "8 Willow Lane",
+    "Oxford OX2 6DP",
+    "Daniel Okafor",
+    "£950",
+    "£1,097",
+    "1 September 2026",
+    "daniel.okafor@example.net"
+  ],
+  "description": "UK tenancy with cue-introduced names, rents and a partial mention.",
+  "roundTrip": "values"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "eu-03",
+  "locale": "EU",
+  "text": "Herr Klaus Weber, Hauptstraße 5, 10115 Berlin. Krankmeldung vom 03.03.2026. Tel: 030 12345678.",
+  "mustMask": [
+    "Klaus Weber",
+    "Hauptstraße 5",
+    "10115 Berlin",
+    "Krankmeldung",
+    "03.03.2026",
+    "030 12345678"
+  ],
+  "description": "German sick note with street name, postcode-city and national phone."
+}

@@ -1,0 +1,16 @@
+{
+  "id": "eu-01",
+  "locale": "EU",
+  "text": "Client: Pieter van der Berg, director of Van der Berg Logistics B.V. (VAT NL123456789B01). Transfer EUR 1,250,000 from NL91 ABNA 0417 1643 00. Reach him at +31 6 1234 5678 or p.vanderberg@example.org. Mr van der Berg approved.",
+  "mustMask": [
+    "Pieter van der Berg",
+    "Van der Berg Logistics B.V.",
+    "NL123456789B01",
+    "EUR 1,250,000",
+    "NL91 ABNA 0417 1643 00",
+    "+31 6 1234 5678",
+    "p.vanderberg@example.org"
+  ],
+  "description": "Dutch memo with a particle surname, EU VAT, spaced IBAN and a partial mention.",
+  "roundTrip": "values"
+}

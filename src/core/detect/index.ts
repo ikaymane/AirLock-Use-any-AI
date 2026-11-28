@@ -1,18 +1,28 @@
 import type { DetectionTier, EntityType, Span } from '../../types';
 import { detectRules } from './rules';
 import { detectNames } from './names';
-import { detectPolicy, type PolicyPack } from './policy';
+import { detectPolicy, localeOptions, type PolicyPack } from './policy';
 import { detectNano } from './nano';
 
-const PRIORITY: EntityType[] = ['SECRET', 'POLICY', 'IBAN', 'CARD', 'EMAIL', 'NATIONAL_ID', 'PHONE', 'IP', 'PERSON', 'ORG', 'ADDRESS', 'DATE'];
+// ORG before PERSON: an organisation span ends in a legal/sector suffix ("Lakeside Family Clinic"),
+// so when the capitalised-words name heuristic claims the exact same span, the suffix is the better signal
+const PRIORITY: EntityType[] = ['SECRET', 'POLICY', 'IBAN', 'CARD', 'EMAIL', 'NATIONAL_ID', 'PHONE', 'IP', 'ID', 'ORG', 'PERSON', 'HEALTH', 'MONEY', 'ADDRESS', 'DATE'];
 
 /** Overlaps resolve to the longest span; ties go to the higher-priority type. */
 export function mergeSpans(spans: Span[]): Span[] {
   const sorted = [...spans].sort(
     (a, b) => b.end - b.start - (a.end - a.start) || PRIORITY.indexOf(a.type) - PRIORITY.indexOf(b.type) || b.confidence - a.confidence,
   );
+  // per-character coverage instead of comparing with every kept span: 50k amount spans were O(n²) (2.5 s)
+  const covered = new Uint8Array(sorted.reduce((m, s) => Math.max(m, s.end), 0));
   const kept: Span[] = [];
-  for (const s of sorted) if (!kept.some((k) => s.start < k.end && k.start < s.end)) kept.push(s);
+  for (const s of sorted) {
+    let free = true;
+    for (let i = s.start; i < s.end && free; i++) if (covered[i]) free = false;
+    if (!free) continue;
+    covered.fill(1, s.start, s.end);
+    kept.push(s);
+  }
   return kept.sort((a, b) => a.start - b.start);
 }
 
@@ -27,7 +37,7 @@ export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): 
   const manual: Span[] = (opts.manual ?? [])
     .filter((m) => m.end > m.start)
     .map((m) => ({ start: m.start, end: m.end, type: 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
-  const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text), ...detectNames(text)];
+  const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text, localeOptions(opts.policy)), ...detectNames(text)];
   return filterIgnored(mergeSpans(all), opts.ignored);
 }
 

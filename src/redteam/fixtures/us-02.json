@@ -1,0 +1,16 @@
+{
+  "id": "us-02",
+  "locale": "US",
+  "text": "New hire: Michael Torres, SSN 220-11-1234. Direct deposit: routing 555010121, account 987654321. Salary $95,000 per year. Contact michael.torres@example.com or 1-312-555-0160. Start date 06/01/2026.",
+  "mustMask": [
+    "Michael Torres",
+    "220-11-1234",
+    "555010121",
+    "987654321",
+    "$95,000",
+    "michael.torres@example.com",
+    "1-312-555-0160",
+    "06/01/2026"
+  ],
+  "description": "US onboarding note with SSN, routing and account numbers, salary and phone."
+}

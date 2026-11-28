@@ -1,0 +1,14 @@
+{
+  "id": "ma-06",
+  "locale": "MA",
+  "text": "Hi Yasmine, merci d'envoyer $1,500 à yasmine.e@example.net avant Friday. Yasmine El Fassi, GSM 0633 445 566.",
+  "mustMask": [
+    "Yasmine",
+    "$1,500",
+    "yasmine.e@example.net",
+    "Yasmine El Fassi",
+    "0633 445 566"
+  ],
+  "description": "Mixed English/French message with a partial then full name mention.",
+  "roundTrip": "values"
+}

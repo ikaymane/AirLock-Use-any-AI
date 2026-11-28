@@ -1,0 +1,14 @@
+{
+  "id": "eu-06",
+  "locale": "EU",
+  "text": "Employee Alejandro Ruiz, NIE X1234567L. Gehalt: 4.800 € monatlich auf DE89 3704 0044 0532 0130 00. Kontakt: alejandro.ruiz@example.net, +34 612 345 678.",
+  "mustMask": [
+    "Alejandro Ruiz",
+    "X1234567L",
+    "4.800 €",
+    "DE89 3704 0044 0532 0130 00",
+    "alejandro.ruiz@example.net",
+    "+34 612 345 678"
+  ],
+  "description": "Mixed Spanish/German payroll note with NIE, spaced IBAN and intl phone."
+}

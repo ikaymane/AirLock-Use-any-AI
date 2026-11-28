@@ -1,0 +1,15 @@
+{
+  "id": "in-01",
+  "locale": "IN",
+  "text": "KYC form: applicant Priya Sharma, Aadhaar 2345 6789 0124. PAN ABCPE1234F. Mobile 98765 43210. PIN 560001. Email priya.sharma@example.net. DOB 22/08/1995.",
+  "mustMask": [
+    "Priya Sharma",
+    "2345 6789 0124",
+    "ABCPE1234F",
+    "98765 43210",
+    "560001",
+    "priya.sharma@example.net",
+    "22/08/1995"
+  ],
+  "description": "Indian KYC form with Aadhaar, PAN, mobile and PIN code."
+}

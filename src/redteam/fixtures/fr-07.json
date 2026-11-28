@@ -1,0 +1,14 @@
+{
+  "id": "fr-07",
+  "locale": "FR",
+  "text": "Email draft: Bonjour Karim, please send the update to karim.tazi@example.net. Cordialement, Yasmine El Fassi, 06 11 22 33 44. PS: Project Falcon stays confidential.",
+  "mustMask": [
+    "Karim",
+    "karim.tazi@example.net",
+    "Yasmine El Fassi",
+    "06 11 22 33 44",
+    "Project Falcon"
+  ],
+  "description": "Mixed French/English email with a single first name and a custom term.",
+  "customTerms": ["Project Falcon"]
+}

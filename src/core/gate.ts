@@ -8,7 +8,7 @@ import type { GateResult, EntityType } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
 import { detectNames, suggestNamePairs } from './detect/names';
-import { detectPolicy, type PolicyPack } from './detect/policy';
+import { detectPolicy, localeOptions, type PolicyPack } from './detect/policy';
 import { detectNano } from './detect/nano';
 import { keyOf, flexiblePattern } from './vault';
 
@@ -42,7 +42,7 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
     for (let i = lower.indexOf(fl); fl && i !== -1; i = lower.indexOf(fl, i + 1)) fakeRanges.push([i, i + fl.length]);
   }
   const insideFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start >= a && s.end <= b);
-  const rescans = [...detectRules(sealed), ...detectPolicy(sealed, opts.policy)].filter((s) => !insideFake(s) && s.type !== 'DATE');
+  const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !insideFake(s) && s.type !== 'DATE');
   checks.push({
     name: 'Rules re-scan clean',
     passed: rescans.length === 0,

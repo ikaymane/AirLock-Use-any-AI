@@ -1,0 +1,13 @@
+{
+  "id": "us-03",
+  "locale": "US",
+  "text": "Please review Mark Means's expense report. Mark Means travelled to Austin, TX 78701 on 11/02/2026. His manager approved $1,240 for the trip. Reach Mark Means at mark.means@example.com.",
+  "mustMask": [
+    "Mark Means",
+    "Austin, TX 78701",
+    "11/02/2026",
+    "$1,240",
+    "mark.means@example.com"
+  ],
+  "description": "Common-word name (Mark Means) with possessive and three repeated mentions."
+}

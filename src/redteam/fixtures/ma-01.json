@@ -1,0 +1,14 @@
+{
+  "id": "ma-01",
+  "locale": "MA",
+  "text": "Réclamation : client Youssef Benali, CIN BE 784512. Compte RIB 011 780 0000123456789012 34. Tél 0661-234-567. Montant contesté : 4 800 MAD. Email youssef.benali@example.net.",
+  "mustMask": [
+    "Youssef Benali",
+    "BE 784512",
+    "011 780 0000123456789012 34",
+    "0661-234-567",
+    "4 800 MAD",
+    "youssef.benali@example.net"
+  ],
+  "description": "Moroccan bank complaint with CIN, spaced RIB and national mobile."
+}

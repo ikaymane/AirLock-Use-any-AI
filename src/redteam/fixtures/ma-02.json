@@ -1,0 +1,15 @@
+{
+  "id": "ma-02",
+  "locale": "MA",
+  "text": "Virement de 12 500 DH au MA64 0115 1900 0001 2345 6789 0123 pour Salma Idrissi. CNSS nº 78945612. Adresse : 12, rue Ibn Batouta, 20250 Casablanca. Tél : +212 661 23 45 67.",
+  "mustMask": [
+    "12 500 DH",
+    "MA64 0115 1900 0001 2345 6789 0123",
+    "Salma Idrissi",
+    "78945612",
+    "12, rue Ibn Batouta",
+    "20250 Casablanca",
+    "+212 661 23 45 67"
+  ],
+  "description": "Moroccan transfer with MA IBAN, CNSS number and Casablanca address."
+}

@@ -1,0 +1,15 @@
+{
+  "id": "us-06",
+  "locale": "US",
+  "text": "Meeting notes: David Chen met Sarah Mitchell about Project Falcon. David's action: send the draft to sarah.mitchell@example.com. Sarah's action: confirm the budget of $45k with David Chen.",
+  "mustMask": [
+    "David Chen",
+    "Sarah Mitchell",
+    "Project Falcon",
+    "sarah.mitchell@example.com",
+    "$45k"
+  ],
+  "description": "Meeting notes with a custom term, possessives and partial first-name mentions.",
+  "customTerms": ["Project Falcon"],
+  "roundTrip": "values"
+}

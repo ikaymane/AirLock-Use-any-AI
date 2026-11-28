@@ -1,0 +1,16 @@
+{
+  "id": "fr-01",
+  "locale": "FR",
+  "text": "Patient : Julien Moreau, né le 12/06/1985, numéro de sécurité sociale 1 85 06 75 012 345 38. Il est en arrêt maladie depuis le 02/11/2026. Médecin : Dr Claire Fontaine. Tél : 06 12 34 56 78, email julien.moreau@example.net.",
+  "mustMask": [
+    "Julien Moreau",
+    "12/06/1985",
+    "1 85 06 75 012 345 38",
+    "arrêt maladie",
+    "02/11/2026",
+    "Claire Fontaine",
+    "06 12 34 56 78",
+    "julien.moreau@example.net"
+  ],
+  "description": "French medical note with NIR (valid key), sick leave and mobile number."
+}

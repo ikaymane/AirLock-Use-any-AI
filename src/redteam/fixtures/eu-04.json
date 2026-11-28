@@ -1,0 +1,13 @@
+{
+  "id": "eu-04",
+  "locale": "EU",
+  "text": "Fattura per cliente Marco Rossi, codice fiscale RSSMRA85T10A562S. Bonifico di 3.500 € a IT60X0542811101000000123456. Email marco.rossi@example.net.",
+  "mustMask": [
+    "Marco Rossi",
+    "RSSMRA85T10A562S",
+    "3.500 €",
+    "IT60X0542811101000000123456",
+    "marco.rossi@example.net"
+  ],
+  "description": "Italian invoice with codice fiscale and an unspaced IBAN."
+}

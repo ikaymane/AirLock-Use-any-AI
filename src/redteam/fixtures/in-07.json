@@ -1,0 +1,14 @@
+{
+  "id": "in-07",
+  "locale": "IN",
+  "text": "Verification for Deepak Joshi, Aadhaar No. 4567 8901 2341. PAN DFKPL8899Q. Deepak confirmed on 30/06/2026. Reach deepak.joshi@example.net.",
+  "mustMask": [
+    "Deepak Joshi",
+    "4567 8901 2341",
+    "DFKPL8899Q",
+    "30/06/2026",
+    "deepak.joshi@example.net"
+  ],
+  "description": "Indian verification with labelled Aadhaar, PAN and a partial mention.",
+  "roundTrip": "values"
+}

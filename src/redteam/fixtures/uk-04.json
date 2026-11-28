@@ -1,0 +1,13 @@
+{
+  "id": "uk-04",
+  "locale": "UK",
+  "text": "Pay contractor Chloe Evans £2,300 to GB29 NWBK 6016 1331 9268 19. Chloe Evans confirmed by email chloe.evans@example.net. Call 07700 900321 with questions.",
+  "mustMask": [
+    "Chloe Evans",
+    "£2,300",
+    "GB29 NWBK 6016 1331 9268 19",
+    "chloe.evans@example.net",
+    "07700 900321"
+  ],
+  "description": "UK payment with a spaced IBAN and a repeated full name."
+}

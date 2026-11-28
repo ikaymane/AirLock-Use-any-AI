@@ -1,0 +1,14 @@
+{
+  "id": "in-06",
+  "locale": "IN",
+  "text": "Bonjour, please refund Rs. 8,999 to Suresh Menon for 12 January 2026. Card 3782 822463 10005. Email suresh.menon@example.net, mobile 98901 23456.",
+  "mustMask": [
+    "Rs. 8,999",
+    "Suresh Menon",
+    "12 January 2026",
+    "3782 822463 10005",
+    "suresh.menon@example.net",
+    "98901 23456"
+  ],
+  "description": "Mixed French/English refund with Amex test card and written-out date."
+}

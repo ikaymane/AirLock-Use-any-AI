@@ -1,0 +1,15 @@
+{
+  "id": "ma-03",
+  "locale": "MA",
+  "text": "Mehdi Chraibi's loan file: Mehdi earns 9 000 MAD per month. Mr Chraibi can be reached at mehdi.chraibi@example.net or 0611-223-344. CIN AB123456.",
+  "mustMask": [
+    "Mehdi Chraibi",
+    "9 000 MAD",
+    "Chraibi",
+    "mehdi.chraibi@example.net",
+    "0611-223-344",
+    "AB123456"
+  ],
+  "description": "Moroccan loan file with possessive and partial mentions of the borrower.",
+  "roundTrip": "values"
+}

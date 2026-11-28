@@ -1,0 +1,16 @@
+{
+  "id": "us-07",
+  "locale": "US",
+  "text": "Tax file for contractor Luis Fernandez, ITIN 975-71-2345. Luis lives at 88 Palm Drive, Miami, FL 33101. Pay $3,200 to account 555123456. Tel: (305) 555-0123.",
+  "mustMask": [
+    "Luis Fernandez",
+    "975-71-2345",
+    "88 Palm Drive",
+    "Miami, FL 33101",
+    "$3,200",
+    "555123456",
+    "(305) 555-0123"
+  ],
+  "description": "US contractor file with ITIN, labelled phone and a partial first-name mention.",
+  "roundTrip": "values"
+}

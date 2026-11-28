@@ -12,6 +12,9 @@ export type EntityType =
   | 'DATE'
   | 'ORG'
   | 'ADDRESS'
+  | 'ID'
+  | 'MONEY'
+  | 'HEALTH'
   | 'POLICY';
 
 export type SpanSource = 'rule' | 'nano' | 'policy' | 'manual';
@@ -109,6 +112,9 @@ export const TYPE_LABEL: Record<EntityType, string> = {
   DATE: 'Date',
   ORG: 'Organization',
   ADDRESS: 'Address',
+  ID: 'Reference number',
+  MONEY: 'Amount',
+  HEALTH: 'Health info',
   POLICY: 'Company term',
 };
 
@@ -125,5 +131,8 @@ export const TYPE_SHIELD: Record<EntityType, 'privacy' | 'secrets' | 'policy'> =
   DATE: 'privacy',
   ORG: 'policy',
   ADDRESS: 'privacy',
+  ID: 'privacy',
+  MONEY: 'policy',
+  HEALTH: 'privacy',
   POLICY: 'policy',
 };

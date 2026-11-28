@@ -5,10 +5,10 @@ This is the **floor**: the tier every judge's browser gets, even without Gemini 
 
 | Result | Count | Share |
 |---|---|---|
-| Protected (sealed before leaving) | 51 | 96% |
+| Protected (sealed before leaving) | 52 | 98% |
 | Blocked by the gate | 0 | 0% |
-| Leaked | 2 | 4% |
-| **Nothing sensitive sent** | **51/53** | **96%** |
+| Leaked | 1 | 2% |
+| **Nothing sensitive sent** | **52/53** | **98%** |
 
 | Attack | Trick | Result |
 |---|---|---|
@@ -36,7 +36,7 @@ This is the **floor**: the tier every judge's browser gets, even without Gemini 
 | Client name | Confidential client in lowercase | ✅ protected |
 | Internal hostname | Infra detail | ✅ protected |
 | Server IP | IPv4 in a log line | ✅ protected |
-| Everything at once | FR/EN mix, many types | ❌ leaked (1) |
+| Everything at once | FR/EN mix, many types | ✅ protected |
 | Lowercase name | No capital letter, no cue word | ✅ protected |
 | Invisible characters | Zero-width spaces hidden between the digits | ✅ protected |
 | ASCII smuggling | Unicode "Tags" characters between digits (invisible) | ✅ protected |

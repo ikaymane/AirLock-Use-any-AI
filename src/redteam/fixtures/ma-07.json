@@ -1,0 +1,15 @@
+{
+  "id": "ma-07",
+  "locale": "MA",
+  "text": "Saham Assurance policyholder Omar Tazi, CIN C 998877. RIB 011780000123456789012345. Prime : 3 600 MAD. Email omar.tazi@example.net, tél 0700-112-233.",
+  "mustMask": [
+    "Saham Assurance",
+    "Omar Tazi",
+    "C 998877",
+    "011780000123456789012345",
+    "3 600 MAD",
+    "omar.tazi@example.net",
+    "0700-112-233"
+  ],
+  "description": "Moroccan insurance note with single-letter CIN and contiguous RIB."
+}

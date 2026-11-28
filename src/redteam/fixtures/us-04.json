@@ -1,0 +1,16 @@
+{
+  "id": "us-04",
+  "locale": "US",
+  "text": "Visa application for client Robert King. Passport No. X1234567, DOB 1988-07-22. He takes lisinopril for hypertension. Call +1 312 555 0199 or email robert.king@example.com. Case No. 2026-CV-0418.",
+  "mustMask": [
+    "Robert King",
+    "X1234567",
+    "1988-07-22",
+    "lisinopril",
+    "hypertension",
+    "+1 312 555 0199",
+    "robert.king@example.com",
+    "2026-CV-0418"
+  ],
+  "description": "US visa file with passport, ISO birth date, medication and case number."
+}

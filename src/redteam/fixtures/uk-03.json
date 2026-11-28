@@ -1,0 +1,16 @@
+{
+  "id": "uk-03",
+  "locale": "UK",
+  "text": "Invoice from supplier Bill Archer Ltd for £8,450. Mr Archer's VAT number: GB 123 4567 89. Contact bill.archer@example.net or 07700 900789. Mr Archer lives at 27 King's Road, London SW3 5UE.",
+  "mustMask": [
+    "Bill Archer Ltd",
+    "Archer",
+    "GB 123 4567 89",
+    "bill.archer@example.net",
+    "07700 900789",
+    "27 King's Road",
+    "London SW3 5UE",
+    "£8,450"
+  ],
+  "description": "UK invoice with a common-word name (Bill Archer), possessive, VAT and postcode."
+}

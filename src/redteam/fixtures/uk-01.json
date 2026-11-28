@@ -1,0 +1,21 @@
+{
+  "id": "uk-01",
+  "locale": "UK",
+  "text": "Formal grievance from Oliver Bennett, National Insurance number AB 12 34 56 C. He phoned HR on 07700 900123. Manager Rachel Hughes refused 36 hours of overtime (£1,240). Mr Bennett has a fit note dated 02/10/2026. Pay to sort code 20-45-77, account 41022389. Email oliver.bennett@example.net, 14 Cavendish Road, Leeds LS6 2HQ.",
+  "mustMask": [
+    "Oliver Bennett",
+    "AB 12 34 56 C",
+    "07700 900123",
+    "Rachel Hughes",
+    "£1,240",
+    "fit note",
+    "02/10/2026",
+    "20-45-77",
+    "41022389",
+    "oliver.bennett@example.net",
+    "14 Cavendish Road",
+    "Leeds LS6 2HQ"
+  ],
+  "description": "UK HR grievance with NI number, sort code, fit note and a partial mention.",
+  "roundTrip": "values"
+}

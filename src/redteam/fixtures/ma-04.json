@@ -1,0 +1,15 @@
+{
+  "id": "ma-04",
+  "locale": "MA",
+  "text": "Attijariwafa Bank customer Fatima Zahra Bennani disputes 2 300 €. Hay Ennahda 2, Bloc C, 10100 Rabat. Call 00212 661 234 567. Dossier nº D-2026-55.",
+  "mustMask": [
+    "Attijariwafa Bank",
+    "Fatima Zahra Bennani",
+    "2 300 €",
+    "Hay Ennahda 2",
+    "10100 Rabat",
+    "00212 661 234 567",
+    "D-2026-55"
+  ],
+  "description": "Moroccan dispute with bank name, Hay address, 00-prefixed phone and file ID."
+}

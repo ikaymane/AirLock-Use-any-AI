@@ -1,0 +1,14 @@
+{
+  "id": "uk-05",
+  "locale": "UK",
+  "text": "Transfer EUR 1250000 from GB29NWBK60161331926819 for client James Wright. His passport is X9876543. James can be reached at james.wright@example.net.",
+  "mustMask": [
+    "EUR 1250000",
+    "GB29NWBK60161331926819",
+    "James Wright",
+    "X9876543",
+    "james.wright@example.net"
+  ],
+  "description": "UK transfer with an unspaced IBAN, labelled passport and a partial mention.",
+  "roundTrip": "values"
+}

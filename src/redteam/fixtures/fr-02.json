@@ -1,0 +1,14 @@
+{
+  "id": "fr-02",
+  "locale": "FR",
+  "text": "Facture du Cabinet Lefèvre pour 2 500 €. SIRET 732 829 320 00074. Virement au FR76 3000 6000 0112 3456 7890 189. Contact : Mme Sophie Bernard, sophie.bernard@example.net.",
+  "mustMask": [
+    "Cabinet Lefèvre",
+    "2 500 €",
+    "732 829 320 00074",
+    "FR76 3000 6000 0112 3456 7890 189",
+    "Sophie Bernard",
+    "sophie.bernard@example.net"
+  ],
+  "description": "French invoice with SIRET and a spaced IBAN with valid checksum."
+}

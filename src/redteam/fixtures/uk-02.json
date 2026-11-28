@@ -1,0 +1,17 @@
+{
+  "id": "uk-02",
+  "locale": "UK",
+  "text": "Patient: Amelia Hart, NHS number 943 476 5919, DOB 12/09/1990. Amelia suffers from asthma and takes salbutamol. GP: Dr Edward Moore, Kirkstall Medical Centre. Call Amelia on 07700 900456.",
+  "mustMask": [
+    "Amelia Hart",
+    "943 476 5919",
+    "12/09/1990",
+    "asthma",
+    "salbutamol",
+    "Edward Moore",
+    "Kirkstall Medical Centre",
+    "07700 900456"
+  ],
+  "description": "UK patient record with NHS number, medication and repeated partial mentions.",
+  "roundTrip": "values"
+}

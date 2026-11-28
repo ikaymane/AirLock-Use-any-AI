@@ -1,0 +1,13 @@
+{
+  "id": "in-02",
+  "locale": "IN",
+  "text": "Loan approved for Rahul Verma of ₹4,50,000. Rahul will repay in 24 months. Contact Rahul Verma at rahul.verma@example.net or 98111 22334.",
+  "mustMask": [
+    "Rahul Verma",
+    "₹4,50,000",
+    "rahul.verma@example.net",
+    "98111 22334"
+  ],
+  "description": "Indian loan note with lakh-grouped rupees and a partial mention.",
+  "roundTrip": "values"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "in-04",
+  "locale": "IN",
+  "text": "Visa file: Vikram Nair, Passport No. Z1122334, email vikram.nair@example.net. Address: Kochi - 682001. Phone +91 98470 12345.",
+  "mustMask": [
+    "Vikram Nair",
+    "Z1122334",
+    "vikram.nair@example.net",
+    "Kochi - 682001",
+    "+91 98470 12345"
+  ],
+  "description": "Indian visa file with passport, city PIN and +91 phone."
+}

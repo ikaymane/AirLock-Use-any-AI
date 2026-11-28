@@ -1,0 +1,16 @@
+{
+  "id": "eu-05",
+  "locale": "EU",
+  "text": "Zorgverzekering voor Sanne Jansen, BSN 1112 22 333. Telefoon 06 1234 5678, email sanne.jansen@example.net. Adres: Herengracht 420, 1017 BZ Amsterdam. Ziekmelding sinds 10 januari 2026.",
+  "mustMask": [
+    "Sanne Jansen",
+    "1112 22 333",
+    "06 1234 5678",
+    "sanne.jansen@example.net",
+    "Herengracht 420",
+    "1017 BZ Amsterdam",
+    "Ziekmelding",
+    "10 januari 2026"
+  ],
+  "description": "Dutch insurance note with BSN, postcode letters and a written-out date."
+}

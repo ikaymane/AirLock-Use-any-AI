@@ -1,0 +1,16 @@
+{
+  "id": "in-03",
+  "locale": "IN",
+  "text": "Patient Ananya Iyer, Aadhaar 3456 7890 1238. Ananya has diabetes and takes metformin. Bill to HDFC Bank card 5555 5555 5555 4444. Call 90000 11122.",
+  "mustMask": [
+    "Ananya Iyer",
+    "3456 7890 1238",
+    "diabetes",
+    "metformin",
+    "HDFC Bank",
+    "5555 5555 5555 4444",
+    "90000 11122"
+  ],
+  "description": "Indian patient note with Aadhaar, medication, bank card and partial mention.",
+  "roundTrip": "values"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "fr-03",
+  "locale": "FR",
+  "text": "Salarié Martin Petit, matricule 2024-8842. Martin est en mi-temps thérapeutique. Appelez le 01 23 45 67 89 ou écrivez à martin.petit@example.net. M. Petit habite 27 rue Victor Hugo, 75008 Paris.",
+  "mustMask": [
+    "Martin Petit",
+    "2024-8842",
+    "mi-temps thérapeutique",
+    "01 23 45 67 89",
+    "martin.petit@example.net",
+    "Petit",
+    "27 rue Victor Hugo",
+    "75008 Paris"
+  ],
+  "description": "French HR note with a common-word name (Martin Petit) and partial mentions.",
+  "roundTrip": "values"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "us-05",
+  "locale": "US",
+  "text": "Refund $2,499.99 to customer Jennifer Adams for the order of March 5, 2026. Card 4111 1111 1111 1111. Billing address 4500 Stevens Creek Boulevard, San Jose, CA 95129. Email jennifer.adams@example.com.",
+  "mustMask": [
+    "$2,499.99",
+    "Jennifer Adams",
+    "March 5, 2026",
+    "4111 1111 1111 1111",
+    "4500 Stevens Creek Boulevard",
+    "San Jose, CA 95129",
+    "jennifer.adams@example.com"
+  ],
+  "description": "US refund note with test card, written-out date and full billing address."
+}

@@ -3,12 +3,20 @@
 import type { Span } from '../../types';
 import { escapeRe } from './names';
 import { onNormalized } from './normalize';
+import type { LocaleId } from './locales';
 
 export interface PolicyPack {
   name: string;
   terms: string[];
   patterns: string[]; // regex sources
+  /** Country packs to run (undefined = all six, the safest default). */
+  locales?: LocaleId[];
+  /** Also mask amounts of money (off by default so the AI can still do the maths). */
+  maskAmounts?: boolean;
 }
+
+/** Locale options a policy implies, for every detector run (inspect and gate). */
+export const localeOptions = (pack: PolicyPack | null | undefined) => ({ locales: pack?.locales, amounts: !!pack?.maskAmounts });
 
 export const DEMO_POLICY: PolicyPack = {
   name: 'Demo Corp (synthetic)',

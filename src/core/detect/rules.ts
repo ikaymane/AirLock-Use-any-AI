@@ -6,6 +6,7 @@
 // start at the beginning of a run, and repetitions are bounded. The red-team suite enforces it.
 import type { EntityType, Span } from '../../types';
 import { onNormalized } from './normalize';
+import { detectLocales, type LocaleOptions } from './locales';
 
 type Finder = (text: string) => Span[];
 
@@ -74,7 +75,18 @@ export function ibanValid(raw: string): boolean {
   return rem === 1;
 }
 
-const ipv4Valid = (s: string) => s.split('.').every((o) => +o >= 0 && +o <= 255 && String(+o) === o);
+/** IBAN, minus a trailing lower-case word: in "MA00 4701 … 0837 pour", "pour" is French, not a 7th group
+ *  (and joined to the number it passes mod-97 about once in 97 tries). A lower-case IBAN keeps its groups. */
+function findIban(text: string): Span[] {
+  const out: Span[] = [];
+  for (const m of text.matchAll(IBAN)) {
+    const v = /^[A-Z]{2}/.test(m[0]) ? m[0].replace(/(?: [a-z]{1,4})+$/, '') : m[0];
+    if (ibanValid(v)) out.push(span(m.index!, m.index! + v.length, 'IBAN', text, 0.99));
+  }
+  return out;
+}
+
+const ipv4Valid =(s: string) => s.split('.').every((o) => +o >= 0 && +o <= 255 && String(+o) === o);
 
 export function ipv6Valid(s: string): boolean {
   if ((s.match(/::/g) ?? []).length > 1) return false;
@@ -183,7 +195,7 @@ const RAW_FINDERS: Finder[] = [
   regexFinder(NEAR_KEYWORD, 'SECRET', { group: 1, validate: looksRandom, confidence: 0.75 }),
   regexFinder(EMAIL, 'EMAIL', { confidence: 0.99 }),
   regexFinder(EMAIL_OBFUSCATED, 'EMAIL', { confidence: 0.85 }),
-  regexFinder(IBAN, 'IBAN', { validate: ibanValid, confidence: 0.99 }),
+  findIban,
   regexFinder(RIB_MA, 'IBAN', { confidence: 0.85 }),
   regexFinder(CARD, 'CARD', { validate: luhn, confidence: 0.95 }),
   regexFinder(PHONE_MA, 'PHONE', { confidence: 0.95 }),
@@ -287,7 +299,7 @@ function findEncodedPayloads(text: string): Span[] {
 
 export const RULE_FINDERS = RAW_FINDERS;
 
-/** All rule detectors, run on normalized text (invisible chars, homoglyphs, exotic digits). */
-export function detectRules(text: string): Span[] {
-  return onNormalized(text, (t) => RAW_FINDERS.flatMap((f) => f(t)));
+/** All rule detectors (ours + the locale packs), run on normalized text (invisible chars, homoglyphs, exotic digits). */
+export function detectRules(text: string, locale: LocaleOptions = {}): Span[] {
+  return onNormalized(text, (t) => [...RAW_FINDERS.flatMap((f) => f(t)), ...detectLocales(t, locale)]);
 }

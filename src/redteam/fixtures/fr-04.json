@@ -1,0 +1,15 @@
+{
+  "id": "fr-04",
+  "locale": "FR",
+  "text": "Dossier de Mme Aïcha Benali, née le 03/04/1990. Sécu : 2 90 04 13 123 456 78. Passeport nº MA1234567. Phone: +33 6 98 76 54 32, email aicha.benali@example.com. File number A-2026-991.",
+  "mustMask": [
+    "Aïcha Benali",
+    "03/04/1990",
+    "2 90 04 13 123 456 78",
+    "MA1234567",
+    "+33 6 98 76 54 32",
+    "aicha.benali@example.com",
+    "A-2026-991"
+  ],
+  "description": "Mixed French/English file with NIR, passport and labelled intl phone."
+}

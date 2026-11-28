@@ -1,0 +1,15 @@
+{
+  "id": "eu-02",
+  "locale": "EU",
+  "text": "Contrato de alquiler: tenant María García, DNI 12345678Z. Contacto: 612 345 678 o maria.garcia@example.net. Piso en calle Mayor 5, 28013 Madrid. La fianza es 1.200 €.",
+  "mustMask": [
+    "María García",
+    "12345678Z",
+    "612 345 678",
+    "maria.garcia@example.net",
+    "calle Mayor 5",
+    "28013 Madrid",
+    "1.200 €"
+  ],
+  "description": "Spanish rental contract with DNI, mobile format and street-first address."
+}

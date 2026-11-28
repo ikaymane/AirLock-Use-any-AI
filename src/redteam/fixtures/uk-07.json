@@ -1,0 +1,13 @@
+{
+  "id": "uk-07",
+  "locale": "UK",
+  "text": "Hi, please call back Mr Thompson on +44 7700 900111 or 07700 900222. Merci, c'est urgent pour le dossier de Mme Thompson, née le 14/03/1975.",
+  "mustMask": [
+    "Thompson",
+    "+44 7700 900111",
+    "07700 900222",
+    "14/03/1975"
+  ],
+  "description": "Mixed English/French callback note with two phone formats and a shared surname.",
+  "roundTrip": "values"
+}

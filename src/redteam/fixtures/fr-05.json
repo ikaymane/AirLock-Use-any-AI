@@ -1,0 +1,13 @@
+{
+  "id": "fr-05",
+  "locale": "FR",
+  "text": "Remboursement de 850 € pour M. Nicolas Girard, carte vitale à jour. M. Nicolas Girard a payé le 15 mars 2026. IBAN : FR7630006000011234567890189.",
+  "mustMask": [
+    "850 €",
+    "Nicolas Girard",
+    "carte vitale",
+    "15 mars 2026",
+    "FR7630006000011234567890189"
+  ],
+  "description": "French refund with a repeated titled name and an unspaced IBAN."
+}

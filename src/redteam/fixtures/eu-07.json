@@ -1,0 +1,13 @@
+{
+  "id": "eu-07",
+  "locale": "EU",
+  "text": "Costa Verde Importaciones S.L. disputes invoice 2026-1188 for EUR 12,400. Contact director Maria de la Cruz at maria.delacruz@example.org. Costa Verde Importaciones S.L. stopped all deliveries.",
+  "mustMask": [
+    "Costa Verde Importaciones S.L.",
+    "2026-1188",
+    "EUR 12,400",
+    "Maria de la Cruz",
+    "maria.delacruz@example.org"
+  ],
+  "description": "Spanish company dispute with a repeated organisation name and invoice ID."
+}

@@ -1,0 +1,22 @@
+{
+  "id": "us-01",
+  "locale": "US",
+  "text": "Referral from Lakeside Family Clinic to Northshore Cardiology Associates. Patient Emily Carter, DOB 03/14/1985, SSN 219-09-9999. Phone (312) 555-0147, email emily.carter.home@example.com. Address: 1842 Maple Avenue, Apt 3B, Evanston, IL 60201. Ms Carter has type 2 diabetes and chest pain. Emergency contact Laura Mitchell, (312) 555-0198.",
+  "mustMask": [
+    "Lakeside Family Clinic",
+    "Northshore Cardiology Associates",
+    "Emily Carter",
+    "03/14/1985",
+    "219-09-9999",
+    "(312) 555-0147",
+    "emily.carter.home@example.com",
+    "1842 Maple Avenue, Apt 3B",
+    "Evanston, IL 60201",
+    "type 2 diabetes",
+    "chest pain",
+    "Laura Mitchell",
+    "(312) 555-0198"
+  ],
+  "description": "US clinic referral with SSN, phones, email, address and a partial mention (Ms Carter).",
+  "roundTrip": "values"
+}

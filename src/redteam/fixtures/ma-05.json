@@ -1,0 +1,14 @@
+{
+  "id": "ma-05",
+  "locale": "MA",
+  "text": "Ordonnance pour patient Karim El Ouafi. Karim souffre de diabète. Rendez-vous le 20/11/2026 à la Clinique Al Amal. Tél 0522-123-456.",
+  "mustMask": [
+    "Karim El Ouafi",
+    "diabète",
+    "20/11/2026",
+    "Clinique Al Amal",
+    "0522-123-456"
+  ],
+  "description": "Moroccan prescription with a particle surname, health term and landline.",
+  "roundTrip": "values"
+}
