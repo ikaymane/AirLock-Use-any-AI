@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMeta } from '../../core/chatStore';
 import { Mark } from '../Logo';
-import { Close, Dots, Pencil, Plus, Trash } from './icons';
+import { Close, Dots, PanelLeft, Pencil, Plus, Trash } from './icons';
 
 interface Props {
   chats: ChatMeta[];
@@ -10,6 +10,7 @@ interface Props {
   tierLabel: string;
   nanoAction?: { label: string; run(): void };
   onClose(): void;
+  onCollapse(): void;
   onNew(): void;
   onSelect(id: string): void;
   onRename(id: string, title: string): void;
@@ -68,8 +69,10 @@ function Row({ c, active, onSelect, onRename, onDelete }: { c: ChatMeta; active:
         />
       </form>
     );
+  // a chat born in the last moments slides in (not the whole list on load)
+  const born = Date.now() - c.createdAt < 2500;
   return (
-    <div ref={box} className={`cl-chat-row ${active ? 'on' : ''} ${menu ? 'menu' : ''}`}>
+    <div ref={box} className={`cl-chat-row ${active ? 'on' : ''} ${menu ? 'menu' : ''} ${born ? 'born' : ''}`}>
       <button type="button" className="cl-chat-title" onClick={onSelect} onDoubleClick={() => setEditing(true)} title={c.title}>
         {c.title}
       </button>
@@ -105,6 +108,9 @@ export function Sidebar(p: Props) {
           </span>
           <button type="button" className="cl-icon-btn cl-only-mobile" aria-label="Close menu" onClick={p.onClose}>
             <Close />
+          </button>
+          <button type="button" className="cl-icon-btn cl-only-desktop" aria-label="Close sidebar" title="Close sidebar (Ctrl+Shift+S)" onClick={p.onCollapse}>
+            <PanelLeft />
           </button>
         </div>
         <button type="button" className="cl-new" onClick={p.onNew} title="New chat (Ctrl+Shift+O)">

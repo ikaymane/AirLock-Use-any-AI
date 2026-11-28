@@ -123,15 +123,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
             {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
           </span>
-          {p.streaming ? (
-            <button type="button" className="cl-send stop" onClick={p.onStop} aria-label="Stop generating" title="Stop (Esc)">
+          <button
+            type={p.streaming ? 'button' : 'submit'}
+            className={`cl-send ${p.streaming ? 'is-stop' : p.preparing ? 'is-busy' : 'is-send'}`}
+            disabled={!p.streaming && !canSend}
+            onClick={p.streaming ? p.onStop : undefined}
+            aria-label={p.streaming ? 'Stop generating' : 'Send message'}
+            title={p.streaming ? 'Stop (Esc)' : 'Send (Enter)'}
+          >
+            <span className="cl-swap s-send">
+              <ArrowUp width={17} height={17} />
+            </span>
+            <span className="cl-swap s-busy">
+              <span className="cl-spin" />
+            </span>
+            <span className="cl-swap s-stop">
               <StopSq width={14} height={14} />
-            </button>
-          ) : (
-            <button type="submit" className="cl-send" disabled={!canSend} aria-label="Send message">
-              {p.preparing ? <span className="cl-spin" /> : <ArrowUp width={17} height={17} />}
-            </button>
-          )}
+            </span>
+          </button>
         </div>
       </form>
       <p className="cl-disclaimer">ChatLock can make mistakes. Names, numbers and IDs stay on this device; only protected text reaches the AI.</p>

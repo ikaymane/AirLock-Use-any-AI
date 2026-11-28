@@ -82,7 +82,7 @@
   background-color: var(--c-bg);
   background-image: linear-gradient(var(--c-grid) 1px, transparent 1px), linear-gradient(90deg, var(--c-grid) 1px, transparent 1px);
   background-size: 64px 64px;
-  transition: background-color 0.25s, color 0.25s;
+  transition: grid-template-columns 0.32s var(--ease-io);
 }
 :where(.cl) button { font: inherit; color: inherit; }
 .cl ::selection { background: var(--c-accent); color: #fff; }
@@ -246,10 +246,6 @@
 .cl-ai { min-width: 0; }
 .cl-ai .md { line-height: 1.7; color: var(--c-text); overflow-wrap: anywhere; font-size: 15px; }
 .cl-caret { display: inline-block; width: 7px; height: 16px; background: var(--c-accent); vertical-align: -2px; margin-left: 3px; animation: cl-blink 1s steps(1) infinite; }
-.cl-thinking { display: inline-flex; gap: 5px; padding: 12px 0; }
-.cl-thinking span { width: 6px; height: 6px; background: var(--c-accent); animation: cl-pulse 1.2s infinite ease-in-out; }
-.cl-thinking span:nth-child(2) { animation-delay: 0.15s; }
-.cl-thinking span:nth-child(3) { animation-delay: 0.3s; }
 .cl-note { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--c-dim); margin-left: 4px; }
 .cl-flags { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
 .cl-flags li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--c-amber); }
@@ -343,6 +339,7 @@
 .cl-send:hover:not(:disabled) { background: var(--c-ink-hover); box-shadow: 0 8px 20px -10px rgba(10, 26, 51, 0.55); }
 .cl-send:active:not(:disabled) { transform: translateY(1px); }
 .cl-send:disabled { background: var(--c-line2); color: var(--c-panel) !important; cursor: default; }
+.cl-send { position: relative; display: grid; }
 .cl-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: cl-spin 0.7s linear infinite; }
 .cl-disclaimer { font-size: 11.5px; color: var(--c-dim); text-align: center; margin-top: 9px; }
 
@@ -416,4 +413,111 @@
   .cl-row-user .cl-under .cl-icon-btn { opacity: 1; }
   .cl-send, .cl-tool, .cl-icon-btn { min-width: 44px; min-height: 44px; }
   .cl-chat-title, .cl-foot-btn { padding-top: 11px; padding-bottom: 11px; }
+}
+
+/* ======================================================================================
+   Motion layer. Transitions for state (interruptible), keyframes only for one-shot entrances.
+   Enter = opacity + small lift + a touch of blur; exit shorter; press = scale(0.97).
+   ====================================================================================== */
+.cl {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* tactile press on every button family */
+.cl-btn:active, .cl-tool:active, .cl-new:active, .cl-send:active:not(:disabled), .cl-icon-btn:active, .cl-starter:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.cl-icon-btn, .cl-tool, .cl-btn, .cl-new, .cl-send { transition-property: transform, background-color, border-color, color, box-shadow, opacity; transition-duration: 0.16s; transition-timing-function: var(--ease); }
+
+/* icon cross-fade (copy -> check, sun <-> moon, send -> spinner -> stop) */
+.cl-copy, .cl-theme, .cl-send { display: grid; place-items: center; }
+.cl-swap {
+  grid-area: 1 / 1; display: grid; place-items: center;
+  transition: opacity 0.18s var(--ease), transform 0.22s var(--ease), filter 0.18s var(--ease);
+  opacity: 0; transform: scale(0.6) rotate(-20deg); filter: blur(2px);
+}
+.cl-swap.on, .cl-send.is-send .s-send, .cl-send.is-busy .s-busy, .cl-send.is-stop .s-stop { opacity: 1; transform: none; filter: none; }
+.cl-copy .cl-swap.on svg { color: inherit; }
+
+/* collapsible sidebar (desktop) */
+.cl.collapsed { grid-template-columns: 0px minmax(0, 1fr); }
+.cl-side { overflow: hidden; transition: opacity 0.2s var(--ease), border-color 0.32s var(--ease-io); }
+.cl-side > * { min-width: 244px; }
+.cl.collapsed .cl-side { opacity: 0; border-right-color: transparent; pointer-events: none; }
+.cl-top-tools {
+  display: flex; gap: 2px; overflow: hidden; max-width: 0; opacity: 0; margin-left: -12px;
+  transition: max-width 0.32s var(--ease-io), opacity 0.2s var(--ease), margin 0.32s var(--ease-io);
+}
+.cl.collapsed .cl-top-tools { max-width: 80px; opacity: 1; margin-left: -8px; margin-right: 4px; }
+.cl-only-desktop { display: grid; }
+
+/* the "what left your device" panel opens and closes, it doesn't pop */
+.cl-collapse {
+  display: grid; grid-template-rows: 0fr; opacity: 0; width: min(600px, 100%);
+  transition: grid-template-rows 0.3s var(--ease-io), opacity 0.2s var(--ease);
+}
+.cl-collapse > div { overflow: hidden; min-height: 0; }
+.cl-collapse.open { grid-template-rows: 1fr; opacity: 1; }
+.cl-collapse .cl-drawer { animation: none; margin-top: 4px; }
+
+/* new messages rise in; a chat opened from history appears at once */
+.cl-row.fresh { animation: cl-rise 0.42s var(--ease) both; }
+.cl-row-ai.fresh { animation-delay: 0.06s; }
+/* while an answer streams, each new block fades in as it lands */
+.cl-ai.live .md > * { animation: cl-fade 0.45s var(--ease) both; }
+.cl-caret { animation: cl-caret 1.1s ease-in-out infinite; }
+
+/* "Thinking": a light sweeping across the word, like the apps people know */
+.cl-thinking {
+  display: inline-block; padding: 8px 0; font-size: 14.5px; font-weight: 500;
+  background: linear-gradient(90deg, var(--c-dim) 0%, var(--c-dim) 35%, var(--c-text) 50%, var(--c-dim) 65%, var(--c-dim) 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: cl-shimmer 1.6s linear infinite, cl-fade 0.3s var(--ease) both;
+}
+
+/* sidebar rows */
+.cl-chat-row { transition: background-color 0.15s var(--ease); }
+.cl-chat-row.born { animation: cl-slide 0.36s var(--ease) both; }
+.cl-chat-row.on::before { animation: cl-bar 0.28s var(--ease) both; transform-origin: center; }
+.cl-chat-title { transition: color 0.15s var(--ease); }
+.cl-menu { transform-origin: top right; animation: cl-pop 0.16s var(--ease) both; }
+
+/* header title, jump button, toast, modal */
+.cl-top-title { display: inline; animation: cl-fade 0.3s var(--ease) both; }
+.cl-jump { animation: cl-rise-x 0.24s var(--ease) both; }
+.cl-modal-scrim { animation: cl-fade 0.18s var(--ease) both; }
+.cl-modal { animation: cl-pop 0.22s var(--ease) both; }
+.cl-stopbar { animation: cl-rise 0.24s var(--ease) both; }
+
+/* empty state enters once, staggered */
+.cl-empty > .cl-placard { animation: cl-rise 0.5s var(--ease) both; }
+.cl-empty > h1 { animation: cl-rise 0.6s var(--ease) 0.06s both; text-wrap: balance; }
+.cl-starter { animation: cl-rise 0.5s var(--ease) backwards; animation-delay: calc(0.14s + var(--i, 0) * 0.05s); }
+.cl-starter-hint, .cl-stop-text, .cl-empty-list { text-wrap: pretty; }
+
+/* numbers that change */
+.cl-shield-chip, .cl-live, .cl-facts dd { font-variant-numeric: tabular-nums; }
+
+/* theme switch: the new theme is revealed in a circle from the toggle (the clip-path is animated in JS) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
+
+@keyframes cl-rise { from { opacity: 0; transform: translateY(8px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes cl-rise-x { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes cl-fade { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: none; } }
+@keyframes cl-slide { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+@keyframes cl-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes cl-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes cl-caret { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes cl-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+@media (max-width: 767px) {
+  .cl.collapsed { grid-template-columns: minmax(0, 1fr); }
+  .cl.collapsed .cl-side { opacity: 1; pointer-events: auto; }
+  .cl-only-desktop, .cl-top-tools { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cl *, .cl, .cl-swap { animation: none !important; transition: none !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

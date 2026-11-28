@@ -95,6 +95,10 @@ function detectNamesRaw(text: string): Span[] {
   const re = new RegExp(CUE_RE.source, 'gd');
   for (const m of text.matchAll(re)) {
     const idx = (m as any).indices[2];
+    // "…email to a client. Use a numbered list": a period after a WORD cue ends the sentence, the
+    // next capital is a new sentence, not a name. Only short titles take a dot ("Mr.", "Dr.", "Mme.").
+    const cueEnd = (m as any).indices[1][1];
+    if (text[cueEnd] === '.' && m[1].length > 4) continue;
     push(idx[0], m[2], 0.8);
   }
 

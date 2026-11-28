@@ -11,7 +11,7 @@ function CopyBtn({ text, label = 'Copy' }: { text: string; label?: string }) {
   return (
     <button
       type="button"
-      className="cl-icon-btn"
+      className="cl-icon-btn cl-copy"
       aria-label={label}
       title={label}
       onClick={() => {
@@ -20,7 +20,12 @@ function CopyBtn({ text, label = 'Copy' }: { text: string; label?: string }) {
         setTimeout(() => setDone(false), 1400);
       }}
     >
-      {done ? <Check /> : <Copy />}
+      <span className={`cl-swap ${done ? '' : 'on'}`}>
+        <Copy width={16} height={16} />
+      </span>
+      <span className={`cl-swap ${done ? 'on' : ''}`}>
+        <Check width={16} height={16} />
+      </span>
     </button>
   );
 }
@@ -74,10 +79,10 @@ function ShieldDrawer({ turn }: { turn: ChatTurn }) {
   );
 }
 
-export function UserMessage({ turn }: { turn: ChatTurn }) {
+export function UserMessage({ turn, fresh }: { turn: ChatTurn; fresh?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="cl-row cl-row-user">
+    <div className={`cl-row cl-row-user ${fresh ? 'fresh' : ''}`}>
       <div className="cl-user">
         <div className="cl-bubble">{turn.user}</div>
         <div className="cl-under">
@@ -89,21 +94,27 @@ export function UserMessage({ turn }: { turn: ChatTurn }) {
             </button>
           )}
         </div>
-        {open && <ShieldDrawer turn={turn} />}
+        {turn.protectedCount > 0 && (
+          <div className={`cl-collapse ${open ? 'open' : ''}`} inert={!open}>
+            <div>
+              <ShieldDrawer turn={turn} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export function AssistantMessage({ turn, vault, onRetry }: { turn: ChatTurn; vault: Vault; onRetry?: () => void }) {
+export function AssistantMessage({ turn, vault, onRetry, fresh }: { turn: ChatTurn; vault: Vault; onRetry?: () => void; fresh?: boolean }) {
   const restore = (t: string) => vault.restore(t).text;
   const streaming = turn.status === 'streaming' || turn.status === 'thinking';
   const sealed = stripInvisible(turn.answerSealed ?? '');
   const source = streaming ? sealed.slice(0, vault.streamCut(sealed)) : sealed;
   const flags = turn.flags ?? [];
   return (
-    <div className="cl-row cl-row-ai">
-      <div className="cl-ai">
+    <div className={`cl-row cl-row-ai ${fresh ? 'fresh' : ''}`}>
+      <div className={`cl-ai ${streaming ? 'live' : ''}`}>
         {turn.status === 'error' ? (
           <div className="cl-error" role="alert">
             <Alert width={16} height={16} />
@@ -117,10 +128,8 @@ export function AssistantMessage({ turn, vault, onRetry }: { turn: ChatTurn; vau
             </div>
           </div>
         ) : !source && streaming ? (
-          <div className="cl-thinking" aria-label="Thinking">
-            <span />
-            <span />
-            <span />
+          <div className="cl-thinking" role="status">
+            Thinking
           </div>
         ) : (
           <div aria-live={streaming ? 'polite' : undefined} aria-busy={streaming}>

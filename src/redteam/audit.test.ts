@@ -164,3 +164,19 @@ describe('F. ChatLock hardening (found driving the app)', () => {
     expect(stops).toBeLessThanOrEqual(3);
   });
 });
+
+describe('G. everyday sentences are not names', () => {
+  it.each([
+    'Give me 3 short tips to write a clear email to a client. Use a numbered list.',
+    'Explain this to the patient. Keep it simple.',
+    'I met the candidate. Great profile overall.',
+  ])('%s', async (t) => {
+    const p = await new AirlockSession(cloud, false).prepare(t, { useNano: false, policy: null });
+    expect(p.spans.filter((s) => s.type === 'PERSON')).toEqual([]);
+    expect(p.sealed).toBe(t);
+  });
+  it('a title with a dot still introduces a name', async () => {
+    const p = await new AirlockSession(cloud, false).prepare('Please call Dr. Amrani tomorrow.', { useNano: false, policy: null });
+    expect(p.sealed).not.toContain('Amrani');
+  });
+});

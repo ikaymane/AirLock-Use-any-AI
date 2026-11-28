@@ -1,7 +1,8 @@
 // ChatLock: a ChatGPT/Claude-style chat where every message goes through Airlock.
 // Detect (rules + Gemini Nano when present) -> seal -> gate -> Gemini (sealed only, streamed)
 // -> restore on device. Protection stays out of the way until something needs a decision.
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { AirlockSession, type CloudPort } from '../../core/pipeline';
 import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
 import { detectSync } from '../../core/detect';
@@ -14,13 +15,22 @@ import { Sidebar } from './Sidebar';
 import { Composer, type ComposerHandle, type StopItem, type StopState } from './Composer';
 import { AssistantMessage, UserMessage } from './Messages';
 import { STARTERS } from './starters';
-import { ArrowDown, Menu, Moon, Sun } from './icons';
+import { ArrowDown, Menu, Moon, NewChat, PanelLeft, Sun } from './icons';
 import { modelLabel, type ChatTurn } from './turn';
 import './chat.css';
 
 const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat, stream: cloudChatStream };
 const UNDO_MS = 5000;
 const THEME_KEY = 'chatlock.theme';
+const SIDE_KEY = 'chatlock.sidebar';
+const reducedMotion = () => matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const remember = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* storage blocked */
+  }
+};
 
 /** Learned "protect" terms -> manual spans (whole words, case-insensitive). */
 function learnedSpans(text: string, terms: LearnedTerm[]) {
@@ -67,16 +77,43 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }
     return matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
-  const toggleTheme = () =>
-    setTheme((t) => {
-      const next = t === 'dark' ? 'light' : 'dark';
-      try {
-        localStorage.setItem(THEME_KEY, next);
-      } catch {
-        /* storage blocked */
-      }
-      return next;
-    });
+  // theme switch: a circular reveal from the toggle (View Transitions); instant where unsupported
+  const toggleTheme = (e: MouseEvent<HTMLButtonElement>) => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    remember(THEME_KEY, next);
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || reducedMotion()) return setTheme(next);
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    doc
+      .startViewTransition(() => flushSync(() => setTheme(next)))
+      .ready.then(() =>
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 520, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', pseudoElement: '::view-transition-new(root)' },
+        ),
+      )
+      .catch(() => {});
+  };
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) === 'closed';
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = useCallback(
+    () =>
+      setCollapsed((c) => {
+        remember(SIDE_KEY, c ? 'open' : 'closed');
+        return !c;
+      }),
+    [],
+  );
+  /** Turns created after this moment animate in; a chat opened from history appears at once. */
+  const openedAt = useRef(Date.now());
 
   const sessions = useRef(new Map<string, AirlockSession>());
   const pending = useRef<{ p: Prepared; text: string; s: AirlockSession; id: string } | null>(null);
@@ -132,6 +169,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const newChat = useCallback(() => {
     abortRef.current?.abort();
     dropDraft();
+    openedAt.current = Date.now();
     setActiveId(null);
     setSession(null);
     setTurns([]);
@@ -147,6 +185,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     if (id !== draftId.current) dropDraft();
     const s = getSession(id);
     await s.ready;
+    openedAt.current = Date.now();
     setActiveId(id);
     setSession(s);
     setTurns(turnsOf(s));
@@ -367,11 +406,14 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         newChat();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        toggleSidebar();
       } else if (e.key === 'Escape' && abortRef.current) abortRef.current.abort();
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [newChat]);
+  }, [newChat, toggleSidebar]);
 
   const enableNano = async () => {
     setNanoProgress(0);
@@ -390,7 +432,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const activeTitle = chats.find((c) => c.id === activeId)?.title;
 
   return (
-    <div className="cl" data-theme={theme}>
+    <div className={`cl ${collapsed ? 'collapsed' : ''}`} data-theme={theme}>
       <Sidebar
         chats={chats}
         activeId={activeId}
@@ -402,6 +444,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
             : undefined
         }
         onClose={() => setSideOpen(false)}
+        onCollapse={toggleSidebar}
         onNew={newChat}
         onSelect={(id) => void openChat(id)}
         onRename={(id, t) => (store.rename(id, t), syncChats(), announce({ type: 'index' }))}
@@ -414,15 +457,33 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           <button type="button" className="cl-icon-btn cl-only-mobile" aria-label="Open chats" onClick={() => setSideOpen(true)}>
             <Menu />
           </button>
+          <div className="cl-top-tools" inert={!collapsed}>
+            <button type="button" className="cl-icon-btn" aria-label="Open sidebar" title="Open sidebar (Ctrl+Shift+S)" onClick={toggleSidebar}>
+              <PanelLeft />
+            </button>
+            <button type="button" className="cl-icon-btn" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={newChat}>
+              <NewChat />
+            </button>
+          </div>
           <div className="cl-model">
             {modelLabel(CLOUD_MODEL)}
-            {activeTitle && <span className="cl-top-title"> · {activeTitle}</span>}
+            {activeTitle && (
+              <span className="cl-top-title" key={activeId}>
+                {' '}
+                · {activeTitle}
+              </span>
+            )}
           </div>
           <span className={`cl-placard cl-status ${online ? 'ok' : 'warn'}`} title={`${tierLabel}. Only protected text reaches ${modelLabel(CLOUD_MODEL)}.`}>
             {online ? 'Protected' : 'Offline'}
           </span>
-          <button type="button" className="cl-tool" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
-            {theme === 'dark' ? <Sun width={16} height={16} /> : <Moon width={16} height={16} />}
+          <button type="button" className="cl-tool cl-theme" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+            <span className={`cl-swap ${theme === 'dark' ? 'on' : ''}`}>
+              <Sun width={16} height={16} />
+            </span>
+            <span className={`cl-swap ${theme === 'dark' ? '' : 'on'}`}>
+              <Moon width={16} height={16} />
+            </span>
           </button>
         </header>
 
@@ -431,13 +492,13 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
             <div className="cl-col">
               {turns.map((t) => (
                 <Fragment key={t.id}>
-                  <UserMessage turn={t} />
-                  {session && <AssistantMessage turn={t} vault={session.vault} onRetry={t.status === 'error' ? () => retry(t) : undefined} />}
+                  <UserMessage turn={t} fresh={t.time >= openedAt.current} />
+                  {session && <AssistantMessage turn={t} vault={session.vault} fresh={t.time >= openedAt.current} onRetry={t.status === 'error' ? () => retry(t) : undefined} />}
                 </Fragment>
               ))}
             </div>
           ) : (
-            <div className="cl-empty">
+            <div className="cl-empty" key={activeId ?? 'new'}>
               <span className="cl-placard">ChatLock · Gemini behind Airlock</span>
               <h1>
                 What are we working on?
@@ -445,7 +506,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
               </h1>
               <div className="cl-starters">
                 {STARTERS.map((s, i) => (
-                  <button key={s.title} type="button" className="cl-starter" disabled={!!disabledReason || preparing} onClick={() => void send(s.prompt)}>
+                  <button key={s.title} type="button" className="cl-starter" style={{ '--i': i } as CSSProperties} disabled={!!disabledReason || preparing} onClick={() => void send(s.prompt)}>
                     <span className="cl-starter-n">{String(i + 1).padStart(2, '0')}</span>
                     <b>{s.title}</b>
                     <span className="cl-starter-hint">{s.hint}</span>
