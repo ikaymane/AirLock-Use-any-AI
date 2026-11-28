@@ -200,7 +200,9 @@ export const INTL_PATTERNS: PatternRule[] = [
     'DATE',
     new RegExp(
       `\\b\\d{1,2}[/.-]\\d{1,2}[/.-](?:\\d{4}|\\d{2})\\b|\\b(?:19|20)\\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])\\b|` +
-        `\\b\\d{1,2}(?:st|nd|rd|th|er)?\\.?\\s+${MONTHS}\\.?,?\\s+\\d{4}\\b|\\b${MONTHS}\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}\\b`,
+        // French ordinals too: "17e septembre 1937", "octobre 1er, 1935", and month/year "décembre/44"
+        `\\b\\d{1,2}(?:st|nd|rd|th|er|ème|eme|e)?\\.?\\s+${MONTHS}\\.?,?\\s+\\d{4}\\b|\\b${MONTHS}\\s+\\d{1,2}(?:st|nd|rd|th|er)?,?\\s+\\d{4}\\b|` +
+        `(?<![\\p{L}])${MONTHS}\\/(?:\\d{4}|\\d{2})(?![\\p{L}\\d])`,
       'giu'
     ),
     { validate: plausibleDate }

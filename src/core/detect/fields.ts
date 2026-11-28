@@ -100,10 +100,13 @@ function valueAt(text: string, s: number, end: number, kind: Kind, quoted: boole
   if (PLACEHOLDER.test(v) || v.startsWith('{{') || v.startsWith('${')) return null;
   // "$15,000" under a tax or account label is an amount, not an identifier
   if (kind !== 'MONEY' && /^[$€£¥₹]|^(?:USD|EUR|GBP|MAD)\s?\d/.test(v)) return null;
+  // a link is not the value of an "identifier scheme" (secrets inside URLs have their own rules)
+  if (kind !== 'SECRET' && /^(?:https?:\/\/|www\.|urn:)/i.test(v)) return null;
 
   const tokens = () => {
     const out: [number, number][] = [];
-    for (const m of text.slice(a, b).matchAll(/[^\s,;"'<>\[\]{}|]+/gu)) out.push([a + m.index!, a + m.index! + m[0].length]);
+    // a ":" before a capitalised word starts the next field ("130223Details:Transfer"); MAC and IPv6 keep theirs
+    for (const m of text.slice(a, b).matchAll(/(?:[^\s,;:"'<>\[\]{}|]|:(?!\p{Lu}\p{Ll}{2}))+/gu)) out.push([a + m.index!, a + m.index! + m[0].length]);
     return out;
   };
 

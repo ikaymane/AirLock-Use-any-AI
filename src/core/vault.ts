@@ -741,10 +741,11 @@ function shiftWrittenDate(s: string, days: number): string | null {
     const base = orig.length === 2 && orig[0] === '0' ? String(n).padStart(2, '0') : String(n);
     if (!suffix) return base;
     if (suffix.toLowerCase() === 'er') return n === 1 ? base + suffix : base; // French "1er", "2 mars"
+    if (/^(e|ème|eme)$/i.test(suffix)) return n === 1 ? base + 'er' : base + suffix; // "17e" -> "3e", "1er"
     return base + (suffix === suffix.toUpperCase() ? ordinal(n).toUpperCase() : ordinal(n));
   };
   // 15 mars 2026 · 1er mars 2026 · 14. März 1985 · 5th of May, 2026 · 15 de marzo de 2026
-  let m = s.match(/^(\d{1,2})(st|nd|rd|th|er)?(\.?\s+(?:of\s+|de\s+)?)(\p{L}+)(\.?,?\s+(?:de\s+)?)(\d{4})$/iu);
+  let m = s.match(/^(\d{1,2})(st|nd|rd|th|er|ème|eme|e)?(\.?\s+(?:of\s+|de\s+)?)(\p{L}+)(\.?,?\s+(?:de\s+)?)(\d{4})$/iu);
   if (m) {
     const mon = parseMonth(m[4], m[3].startsWith('.'));
     const x = mon && shift(+m[6], mon.idx, +m[1]);
@@ -752,20 +753,21 @@ function shiftWrittenDate(s: string, days: number): string | null {
     return day(m[1], m[2], x.getUTCDate()) + m[3] + mon.write(x.getUTCMonth()) + m[5] + x.getUTCFullYear();
   }
   // March 5, 2026 · Sept. 5th 2026
-  m = s.match(/^(\p{L}+)(\.?\s+)(\d{1,2})(st|nd|rd|th)?(,?\s+)(\d{4})$/iu);
+  m = s.match(/^(\p{L}+)(\.?\s+)(\d{1,2})(st|nd|rd|th|er)?(,?\s+)(\d{4})$/iu);
   if (m) {
     const mon = parseMonth(m[1], false);
     const x = mon && shift(+m[6], mon.idx, +m[3]);
     if (!mon || !x) return null;
     return mon.write(x.getUTCMonth()) + m[2] + day(m[3], m[4], x.getUTCDate()) + m[5] + x.getUTCFullYear();
   }
-  // March 2026 (no day): shift from mid-month so the month moves with the session offset
-  m = s.match(/^(\p{L}+)(\s+)(\d{4})$/u);
-  if (m) {
+  // March 2026, décembre/44 (no day): shift from mid-month so the month moves with the session offset
+  m = s.match(/^(\p{L}+)(\s+|\/)(\d{4}|\d{2})$/u);
+  if (m && (m[3].length === 4 || m[2] === '/')) {
+    const short = m[3].length === 2;
     const mon = parseMonth(m[1], false);
-    const x = mon && shift(+m[3], mon.idx, 15);
+    const x = mon && shift(short ? 1900 + +m[3] : +m[3], mon.idx, 15);
     if (!mon || !x) return null;
-    return mon.write(x.getUTCMonth()) + m[2] + x.getUTCFullYear();
+    return mon.write(x.getUTCMonth()) + m[2] + (short ? String(x.getUTCFullYear()).slice(2) : x.getUTCFullYear());
   }
   return null;
 }

@@ -8,6 +8,7 @@ import type { EntityType, Span } from '../../types';
 import { onNormalized } from './normalize';
 import { detectLocales, type LocaleOptions } from './locales';
 import { detectFields } from './fields';
+import { detectShapes } from './shapes';
 
 type Finder = (text: string) => Span[];
 
@@ -302,5 +303,5 @@ export const RULE_FINDERS = RAW_FINDERS;
 
 /** All rule detectors (ours + the locale packs), run on normalized text (invisible chars, homoglyphs, exotic digits). */
 export function detectRules(text: string, locale: LocaleOptions = {}): Span[] {
-  return onNormalized(text, (t) => [...RAW_FINDERS.flatMap((f) => f(t)), ...detectLocales(t, locale), ...detectFields(t, locale)]);
+  return onNormalized(text, (t) => [...RAW_FINDERS.flatMap((f) => f(t)), ...detectLocales(t, locale), ...detectFields(t, locale), ...detectShapes(t)]);
 }

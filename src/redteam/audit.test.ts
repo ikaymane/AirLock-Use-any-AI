@@ -51,6 +51,14 @@ describe('A. ReDoS: full pipeline, every pack, amounts on', () => {
     jsonKeys: '"first_name": "'.repeat(20_000),
     xmlTags: '<firstName>'.repeat(20_000) + 'Ana',
     longLabel: 'a'.repeat(100_000) + ': 12345',
+    // identifier shapes
+    codeDashes: 'AB1-'.repeat(50_000),
+    handleRun: 'abc.'.repeat(50_000) + '12',
+    handleDigits: 'abcdef12 '.repeat(30_000),
+    latlngRun: '12.3456, '.repeat(30_000),
+    macRun: 'AB:'.repeat(60_000),
+    atRun: '@ab_'.repeat(50_000),
+    digitRuns: '1234567890 '.repeat(20_000),
     inWordDigits: ('ab' + '1'.repeat(30) + 'cd ').repeat(10_000),
   };
   for (const [k, t] of Object.entries(bombs))
