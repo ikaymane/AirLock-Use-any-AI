@@ -147,7 +147,11 @@ describe('invariant I1: only models.ts creates models', () => {
       for (const f of readdirSync(dir)) {
         const p = join(dir, f);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('models.ts') && !p.endsWith('.test.ts') && readFileSync(p, 'utf8').includes('getGenerativeModel')) offenders.push(p);
+        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('models.ts') && !p.endsWith('.test.ts')) {
+          const src = readFileSync(p, 'utf8');
+          // Firebase models, or Chrome Prompt API sessions (on-device prompting lives in models.ts too)
+          if (src.includes('getGenerativeModel') || /LanguageModel\)?\??\.create\b|\.prompt(?:Streaming)?\(/.test(src)) offenders.push(p);
+        }
       }
     };
     walk('src');

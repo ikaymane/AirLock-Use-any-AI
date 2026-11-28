@@ -74,41 +74,57 @@ function ensureApp(): FirebaseApp {
   return app;
 }
 
-const localBySchema = new Map<string, GenerativeModel>();
 const LOCAL_CREATE = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
 
-/** The SDK reads `promptOptions` (the JSON schema Nano must follow) from the MODEL, not from each call:
- *  passed per call it was ignored, Nano answered in prose, and the Nano tier silently fell back to rules. */
-function getLocal(jsonSchema: object | null = null): GenerativeModel {
-  if (!jsonSchema) {
-    if (local) return local;
-    return (local = getGenerativeModel(aiService(), { mode: InferenceMode.ONLY_ON_DEVICE, onDeviceParams: { createOptions: LOCAL_CREATE } as any }));
-  }
-  const key = JSON.stringify(jsonSchema);
-  let m = localBySchema.get(key);
-  if (!m)
-    localBySchema.set(
-      key,
-      (m = getGenerativeModel(aiService(), {
-        mode: InferenceMode.ONLY_ON_DEVICE,
-        onDeviceParams: { createOptions: LOCAL_CREATE, promptOptions: { responseConstraint: jsonSchema } } as any,
-      })),
-    );
-  return m;
+/** Firebase's on-device model: used to download / start Gemini Nano from a click (enableOnDevice). */
+function getLocal(): GenerativeModel {
+  if (local) return local;
+  return (local = getGenerativeModel(aiService(), { mode: InferenceMode.ONLY_ON_DEVICE, onDeviceParams: { createOptions: LOCAL_CREATE } as any }));
 }
 
-let localVision: GenerativeModel | null = null;
-/** Gemini Nano with image input (Chrome's multimodal Prompt API). Same door: ONLY_ON_DEVICE. */
-function getLocalVision(): GenerativeModel {
-  if (localVision) return localVision;
-  localVision = getGenerativeModel(aiService(), {
-    mode: InferenceMode.ONLY_ON_DEVICE,
-    onDeviceParams: {
-      createOptions: { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] },
-    } as any,
-  });
-  return localVision;
+// ---------- on-device prompts: Chrome's Prompt API directly ----------
+// Prompting goes straight to Chrome's LanguageModel (it is on-device by construction: there is no
+// cloud behind it). Through the SDK a timed-out prompt could not be cancelled: it kept generating
+// inside Chrome and every later prompt queued behind it, so Nano stalled for minutes. Here a
+// timeout aborts the prompt and destroys its session.
+type LMSession = { prompt(input: unknown, opts?: object): Promise<string>; clone(opts?: object): Promise<LMSession>; destroy(): void };
+const LM = () => (globalThis as any).LanguageModel as { create(opts: object): Promise<LMSession> } | undefined;
+const bases = new Map<string, Promise<LMSession>>();
+
+function baseSession(kind: 'text' | 'image'): Promise<LMSession> {
+  let b = bases.get(kind);
+  if (!b) {
+    const lm = LM();
+    if (!lm) return Promise.reject(new Error('Gemini Nano is not available in this browser'));
+    const expectedInputs = kind === 'image' ? [{ type: 'text', languages: ['en'] }, { type: 'image' }] : LOCAL_CREATE.expectedInputs;
+    b = lm.create({ expectedInputs, expectedOutputs: LOCAL_CREATE.expectedOutputs });
+    b.catch(() => bases.delete(kind));
+    bases.set(kind, b);
+  }
+  return b;
 }
+
+async function promptOnDevice(kind: 'text' | 'image', input: unknown, opts: object, timeoutMs: number, what: string): Promise<string> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  let session: LMSession | undefined;
+  try {
+    // a fresh clone per prompt: no conversation carries over, and destroying it stops its work
+    // creating the session waits too when Chrome is busy: the timeout covers it
+    const aborted = new Promise<never>((_, rej) => ac.signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }));
+    const made = baseSession(kind).then((b) => b.clone({ signal: ac.signal }));
+    made.then((s) => ac.signal.aborted && s.destroy(), () => {}); // created after we gave up: free it
+    session = await Promise.race([made, aborted]);
+    return await session.prompt(input, { ...opts, signal: ac.signal });
+  } catch (e) {
+    if (ac.signal.aborted) throw new Error(`Gemini Nano timed out${what}`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    session?.destroy();
+  }
+}
+
 
 const READ_IMAGE = `Read this image for a privacy tool running on the user's device.
 1. Transcribe ALL text in it exactly as written (keep line breaks, numbers, names, codes).
@@ -117,19 +133,8 @@ Output only these two parts.`;
 
 /** The image is read by Gemini Nano on this device; the text it returns is then sealed like a message. */
 export async function localReadImage(image: Blob, timeoutMs = 60000): Promise<string> {
-  const data = await blobBase64(image);
-  const call = getLocalVision().generateContent([READ_IMAGE, { type: 'inlineData' as const, inlineData: { mimeType: image.type || 'image/png', data } }]);
-  const res = await withTimeout(call, timeoutMs, 'Gemini Nano timed out reading the image');
-  const src = (res.response as any).inferenceSource;
-  if (src && src !== 'on_device') throw new Error(`Refusing non-local result (${src})`); // the raw image must never reach the cloud
-  return res.response.text();
-}
-
-async function blobBase64(b: Blob): Promise<string> {
-  const bytes = new Uint8Array(await b.arrayBuffer());
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+  const input = [{ role: 'user', content: [{ type: 'text', value: READ_IMAGE }, { type: 'image', value: image }] }];
+  return promptOnDevice('image', input, {}, timeoutMs, ' reading the image');
 }
 
 function getCloud(): GenerativeModel {
@@ -146,11 +151,7 @@ export async function enableOnDevice(onProgress?: (p: number) => void): Promise<
 }
 
 export async function localGenerate(prompt: string, jsonSchema: object | null, timeoutMs: number): Promise<string> {
-  const call = getLocal(jsonSchema).generateContent(prompt);
-  const res = await withTimeout(call, timeoutMs, 'Gemini Nano timed out');
-  const src = (res.response as any).inferenceSource;
-  if (src && src !== 'on_device') throw new Error(`Refusing non-local result (${src})`); // belt and braces for invariant I1
-  return res.response.text();
+  return promptOnDevice('text', prompt, jsonSchema ? { responseConstraint: jsonSchema } : {}, timeoutMs, '');
 }
 
 /** Cloud reasoning. Callers must pass SEALED text only (pipeline enforces gate first). */
