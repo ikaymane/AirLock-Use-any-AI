@@ -40,3 +40,17 @@ describe('identifier shapes', () => {
     expect(shiftDate('décembre/44', 40)).toBe('janvier/45');
   });
 });
+
+describe('streets and units', () => {
+  const addr = (t: string) => detectSync(t, { policy: POLICY }).filter((x) => x.type === 'ADDRESS').map((x) => x.value);
+  it('finds more street types, compound streets and unit lines', () => {
+    expect(addr('Deliver to 812 Corwin hollow, Apt. 12 today')).toEqual(['812 Corwin hollow, Apt. 12']);
+    expect(addr('Kontor: 44 Kvarngatan och Lindvägen 7')).toEqual(['44 Kvarngatan', 'Lindvägen 7']);
+    expect(addr('Siège : 12 cours Mirabeau, Aix')).toEqual(['12 cours Mirabeau']);
+    expect(addr('Main site\nSuite 400\nAppartamento 9')).toEqual(['Suite 400', 'Appartamento 9']);
+  });
+  it('leaves prose alone', () => {
+    expect(addr('We list 3 Key Points, 2 Open Fields of study, Unit 3 of the course and the Cours de Physique.')).toEqual([]);
+    expect(addr('Passage of time matters; 3 hills and 10 Best Views.')).toEqual([]);
+  });
+});

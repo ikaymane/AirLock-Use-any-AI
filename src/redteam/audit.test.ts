@@ -59,6 +59,10 @@ describe('A. ReDoS: full pipeline, every pack, amounts on', () => {
     macRun: 'AB:'.repeat(60_000),
     atRun: '@ab_'.repeat(50_000),
     digitRuns: '1234567890 '.repeat(20_000),
+    streetWords2: '12 ' + 'Ab '.repeat(60_000) + 'pine',
+    unitRun: 'Apt 1 '.repeat(40_000),
+    compoundStreet: '1 ' + 'Ab-'.repeat(60_000) + 'gatan',
+    slashNumbers: '1/2 '.repeat(60_000),
     inWordDigits: ('ab' + '1'.repeat(30) + 'cd ').repeat(10_000),
   };
   for (const [k, t] of Object.entries(bombs))

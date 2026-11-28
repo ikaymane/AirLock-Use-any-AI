@@ -8,20 +8,20 @@ import type { EntityType, Span } from '../../types';
  *  date, "account pin" a secret, "company name" an organisation, "file name" nothing. */
 const COLUMNS: [RegExp, EntityType | null][] = [
   [/\b(file|product|project|item|program|programme|course|event|brand|model|subject|title|status|type|category|description|note|comment|method|mode|currency|language|unit|quantity|qty|version)\b/, null],
-  [/\b(date|dob|birth|birthday|naissance|born|hired|embauche|due|expiry|expiration|issued)\b/, 'DATE'],
-  [/\b(e ?mail|courriel|mail)\b/, 'EMAIL'],
+  [/\b(date|dob|birth|birthday|naissance|born|hired|embauche|due|expiry|expiration|issued|geburtsdatum|geboren|nascita|nato il|nata il|nacimiento|nacido|geboortedatum|geboren op|fodelsedatum|fodselsdato|data urodzenia|datum narozeni)\b/, 'DATE'],
+  [/\b(e ?mail|courriel|mail|correo|correo electronico|posta elettronica|e post|epost|sahkoposti)\b/, 'EMAIL'],
   [/\b(password|passwd|pwd|pass|passcode|passphrase|pin|otp|cvv|cvc|cvv2|security code|secret|token|api key|apikey|access key|private key|cookie|session|mot de passe|mdp)\b/, 'SECRET'],
-  [/\b(phone|tel|telephone|mobile|portable|gsm|fax|whatsapp|cell)\b/, 'PHONE'],
+  [/\b(phone|tel|telephone|mobile|portable|gsm|fax|whatsapp|cell|telefono|telefon|telefoon|telefone|movil|celular|cellulare|handy|natel|puhelin|tlf|tfn)\b/, 'PHONE'],
   [/\b(ip|ip address|ipv4|ipv6|adresse ip)\b/, 'IP'],
   [/\b(card|carte|credit card|debit card|cc|pan number)\b/, 'CARD'],
-  [/\b(national|ssn|social security|nir|insee|securite sociale|cin|cnss|passport|passeport|aadhaar|aadhar|pan|nino|ni number|nin|tax id|taxpayer|nif|dni|nie|bsn|codice fiscale|id card|identity card|carte d identite|cni|driver s? licen[cs]e|driving licen[cs]e|permis de conduire|socialnumber|idcard|driverlicense)\b/, 'NATIONAL_ID'],
-  [/\b(iban|rib|bban|account|compte|sort code|routing|aba)\b/, 'IBAN'],
+  [/\b(national|ssn|social security|nir|insee|securite sociale|cin|cnss|passport|passeport|aadhaar|aadhar|pan|nino|ni number|nin|tax id|taxpayer|nif|dni|nie|bsn|codice fiscale|id card|identity card|carte d identite|cni|driver s? licen[cs]e|driving licen[cs]e|permis de conduire|socialnumber|idcard|driverlicense|personnummer|personnr|fodselsnummer|personal id|personalausweis|ausweis|ausweisnummer|reisepass|steuer id|steuernummer|steueridentifikationsnummer|sozialversicherungsnummer|svnr|documento|documento de identidad|cedula|cpf|carta d identita|numero fiscale|burgerservicenummer|pesel|hetu|cnp|egn|oib|amka|afm|nss|numero de securite sociale)\b/, 'NATIONAL_ID'],
+  [/\b(iban|rib|bban|account|compte|sort code|routing|aba|konto|kontonummer|bankkonto|cuenta|numero de cuenta|conto|conto corrente|rekening|rekeningnummer|kontonr|bankgiro|clearing)\b/, 'IBAN'],
   [/\b(absence|leave|conge|sick|maladie|medical condition|diagnos\w*|disability|handicap|condition|treatment|traitement|allerg\w*|medication)\b/, 'HEALTH'],
   [/\b(id|no|nr|number|num|numero|matricule|ref|reference|invoice|facture|order|commande|contract|contrat|policy|dossier|case|ticket|vat|tva|siret|siren|ice|rc|badge|mrn|medical record|record|swift|bic|licen[cs]e|plate|vin|vehicle|registration|immatriculation|device|mac|imei|serial|uuid|guid|udid|coordinates?|latitude|longitude|lat|lng|lon|gps|geo|username|user name|user|login|handle|pseudo|identifier|member|beneficiary number)\b/, 'ID'],
   [/\b(company|vendor|supplier|societe|entreprise|raison sociale|employer|bank|banque|client|customer|org|organisation|organization|insurer|merchant)\b/, 'ORG'],
-  [/\b(name|nom|prenom|first|last|surname|given|givenname\d?|lastname\d?|employee|employe|salarie|contact|manager|beneficiary|beneficiaire|holder|titulaire|patient|candidate|candidat|person|signatory|signed by|lessee|lessor|tenant|landlord|applicant|insured|policyholder|recipient|sender|attn|attention|guarantor|spouse|parent|guardian|physician|doctor|dr)\b/, 'PERSON'],
+  [/\b(name|nom|prenom|first|last|surname|given|givenname\d?|lastname\d?|employee|employe|salarie|contact|manager|beneficiary|beneficiaire|holder|titulaire|patient|candidate|candidat|person|signatory|signed by|lessee|lessor|tenant|landlord|applicant|insured|policyholder|recipient|sender|attn|attention|guarantor|spouse|parent|guardian|physician|doctor|dr|nome|nombre|nombres|naam|namn|navn|nimi|vorname|nachname|familienname|cognome|apellido|apellidos|achternaam|voornaam|fornamn|efternamn|fornavn|etternavn|titolare|intestatario|kontoinhaber|inhaber|empfanger|absender|mittente|destinatario|remitente|ontvanger|afzender|mottagare|avsandare|begunstigter|begunstigde|paciente|paziente|arzt|medico|huurder|verhuurder|mieter|vermieter|inquilino|arrendatario|locatario|arrendador|soggetto|interessato|firmante|unterzeichner|ondertekenaar)\b/, 'PERSON'],
   [/\b(salary|salaire|wage|gross|brut|net|amount|montant|total|price|prix|paid|balance|solde|bonus|prime|cost|cout|pay|rate|ttc|ht)\b/, 'MONEY'],
-  [/\b(address|adresse|street|rue|billing|shipping|home|domicile|city|ville|zip|postal|postcode|code postal|building|secaddress)\b/, 'ADDRESS'],
+  [/\b(address|adresse|street|rue|billing|shipping|home|domicile|city|ville|zip|postal|postcode|code postal|building|secaddress|indirizzo|direccion|domicilio|adres|anschrift|wohnort|wohnadresse|endereco|morada|strasse|straße|straat|gatuadress|residenza|adresa|postadresse|postadress|postnummer|plz|codigo postal)\b/, 'ADDRESS'],
 ];
 
 /** "firstName", "first_name", "First Name:" -> "first name" */

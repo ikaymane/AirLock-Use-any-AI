@@ -115,12 +115,56 @@ const ID_LABELS = '(?:CIN|CNSS|CNOPS|PAN|NIE|DNI|NIF|CIF|SSN|ITIN|NIR|BSN|IBAN|R
 
 const STREET_FIRST =
   '(?:[Rr]ue|[Aa]venue|[Aa]v\\.|[Bb]oulevard|[Bb]d|[Bb]lvd|[Aa]llée|[Ii]mpasse|[Cc]hemin|[Qq]uai|Place|Route|' +
-  'Cours|[Ll]otissement|[Ll]ot\\.?|[Rr]ésidence|Residence|[Ii]mmeuble|[Ii]mm\\.|[Aa]pt\\.?|[Aa]ppt\\.?|' +
-  '[Aa]partment|[Cc]alle|[Aa]venida|[Pp]laza|Via|Viale|Piazza|Corso)';
+  '[Ll]otissement|[Ll]ot\\.?|[Rr]ésidence|Residence|[Ii]mmeuble|[Ii]mm\\.|[Aa]pt\\.?|[Aa]ppt\\.?|' +
+  '[Aa]partment|[Cc]alle|[Aa]venida|[Pp]laza|Via|Viale|Piazza|Corso|[Mm]ontée|[Ss]entier|[Hh]ameau|[Ff]aubourg|' +
+  '[Cc]haussée|[Ll]ieu-dit|Contrada|Vicolo|Borgo|Strada|Largo|Camino|Carrer|Rua|Travessa|Rambla|Paseo|Ronda|Avinguda)';
+
+/** Street words that are also everyday words ("Cours de Mathématiques", "Passage of time"): only after a number. */
+const STREET_FIRST_NUM = '(?:[Cc]ours|[Pp]assage|[Pp]romenade|[Ee]splanade|[Cc]ité|[Ss]quare|[Pp]arvis|[Tt]raverse)';
 
 const STREET_LAST =
   '(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Boulevard|Blvd|Court|Ct|Place|Pl|Terrace|Way|Close|' +
   'Crescent|Square|Sq|Parkway|Pkwy|Highway|Hwy|Row|Mews|Gardens|Grove|Hill|Park|Walk|Circle|Cir|Trail|Plaza)';
+
+/** More street types (USPS, UK, India). Also everyday words, so they need a capitalised word before them,
+ *  and may then be written in lower case ("052 Katie pine", "368 Bibi viaduct", "3 Hills" stays prose). */
+const STREET_LAST_WEAK =
+  '(?:[Aa]lley|[Aa]nnex|[Aa]rcade|[Bb]ayou|[Bb]each|[Bb]end|[Bb]luffs?|[Bb]ranch|[Bb]ridge|[Bb]rooks?|[Bb]urgs?|[Bb]ypass|' +
+  '[Cc]anyon|[Cc]auseway|[Cc]enters?|[Cc]entres?|[Cc]ircles|[Cc]liffs?|[Cc]ommons?|[Cc]orners?|[Cc]ourts|[Cc]oves?|[Cc]reek|' +
+  '[Cc]rest|[Cc]rossing|[Cc]rossroads?|[Dd]ale|[Dd]rives|[Ee]states?|[Ee]xpressway|[Ee]xtensions?|[Ff]alls?|[Ff]erry|' +
+  '[Ff]lats?|[Ff]ords?|[Ff]orest|[Ff]orges?|[Ff]orks?|[Ff]reeway|[Gg]ateway|[Gg]lens?|[Gg]reens?|[Gg]roves|[Hh]arbou?rs?|[Hh]aven|' +
+  '[Hh]eights|[Hh]ighroad|[Hh]ills|[Hh]ollow|[Ii]nlet|[Ii]slands?|[Ii]sles?|[Jj]unctions?|[Kk]nolls?|[Ll]akes?|[Ll]anding|' +
+  '[Ll]ocks?|[Ll]oop|[Mm]anors?|[Mm]eadows?|[Mm]ills?|[Mm]otorway|[Mm]ount|[Mm]ountains?|[Oo]rchard|[Oo]val|' +
+  '[Oo]verpass|[Pp]arks|[Pp]arkways|[Pp]ath|[Pp]ike|[Pp]ines?|[Pp]lains?|[Pp]orts?|[Pp]rairie|[Rr]adial|[Rr]amp|[Rr]anch|' +
+  '[Rr]apids?|[Rr]idges?|[Rr]ise|[Rr]iver|[Rr]oads|[Rr]oute|[Rr]ound|[Ss]hoals?|[Ss]hores?|[Ss]kyway|[Ss]prings?|[Ss]purs?|' +
+  '[Ss]quares|[Ss]tation|[Ss]travenue|[Ss]treets|[Ss]ummit|[Tt]hroughway|[Tt]race|[Tt]rack|[Tt]rafficway|[Tt]unnel|[Tt]urnpike|' +
+  '[Uu]nderpass|[Vv]alleys?|[Vv]iaduct|[Vv]illages?|[Vv]ille|[Vv]ista|[Ww]alks|[Ww]ays|[Ww]ells?|[Ww]ynd|' +
+  '[Mm]arg|[Nn]agar|[Cc]howk|[Gg]anj|[Zz]ila|[Ee]ntrance|[Pp]lace|[Ll]ane|[Ss]treet|[Rr]oad|[Aa]venue|[Dd]rive|[Cc]ourt)';
+
+/** Apartment / unit lines: "Apt. 698", "Appartamento 5", "H.No. 23". Weak words ("Unit 3", "Suite 2") only after a comma or at a line start. */
+const UNIT_STRONG = '(?:Apt\\.?|Apartment|Appt\\.?|Flat|Appartement|Appartamento|Apartamento|Penthouse|Triplex|Duplex|H\\.\\s?No\\.?)';
+const UNIT_WEAK = '(?:Suite|Ste\\.?|Unit|Studio|Block|Bloc|Bldg\\.?|Building|Floor|Étage|Etage|Piso|Piano|Room|Mansion|Farmhouse|Cottage|Villa)';
+
+/** Words that describe a kind of product or body, not a name: "Health Insurance", "This Flood Insurance",
+ *  "Our Partners", "Medical Center" are categories; "Allianz Insurance", "Northwind Group" are names. */
+const GENERIC_ORG_WORD = new Set(
+  `this the that these those our your their its my his her a an any each every all such same other new old
+   health life travel medical disability legal flood mental home car auto motor dental business liability property
+   credit fire marine cargo vision accident income pet crop title umbrella flood earthquake renters tenants landlord
+   general public private national international global local regional federal state city county municipal community
+   central main head first second third primary secondary higher further adult child children family student students
+   online digital retail investment investments commercial corporate employee employees workers workers' professional
+   group term whole universal variable mortgage loan savings deposit insurance financial management consulting services
+   service technology technologies data security risk compliance support customer customers client clients sales
+   marketing research development education training care hospital university bank clinic trust foundation partners
+   associates holdings holding de la le les du des of and for et und y in on at to with by from`.split(/\s+/),
+);
+
+function genericOrg(v: string): boolean {
+  const words = v.split(/\s+/).filter(Boolean);
+  // everything but the last word (the suffix) is generic: no name in it
+  return words.length > 1 && words.slice(0, -1).every((w) => GENERIC_ORG_WORD.has(w.toLowerCase().replace(/[.,'’]+$/, '')));
+}
 
 /** Day/month validity for numeric dates (either day-first or month-first). */
 function plausibleDate(v: string): boolean {
@@ -236,6 +280,28 @@ export const INTL_PATTERNS: PatternRule[] = [
       'gu'
     )
   ),
+  // ... with the longer list of street types: at least one capitalised word before the type, which
+  // may then be lower case ("052 Katie pine", "13/34 Mani Marg", "39 Holloway Round")
+  rule(
+    'ADDRESS',
+    new RegExp(
+      `(?<![\\p{L}\\d/])\\d{1,5}(?:\\/\\d{1,5})?[A-Za-z]?\\s+(?:(?:\\p{Lu}\\p{Ll}{0,2}\\.|\\p{Lu}[\\p{L}\\d'’-]*)\\s+){1,4}${STREET_LAST_WEAK}\\.?(?![\\p{L}])` +
+        `(?:,?\\s+(?:${UNIT_STRONG}|${UNIT_WEAK})\\s?#?\\s?[A-Za-z0-9-]{1,6})?`,
+      'gu'
+    )
+  ),
+  // "12 cours Lafayette", "3 passage du Désir": everyday words, so a house number is required
+  rule(
+    'ADDRESS',
+    new RegExp(
+      `(?<![\\p{L}\\d])\\d{1,4}(?:\\s?(?:bis|ter))?,?\\s+${STREET_FIRST_NUM}\\s+[\\p{L}\\d'’.-]+(?:\\s+[\\p{L}\\d'’-]+){0,5}?` +
+        `(?=\\s*[,.;\\n)]|\\s+(?:in|à|at|on|and|et|near)(?![\\p{L}])|$)`,
+      'gu'
+    )
+  ),
+  // apartment / unit lines on their own: "Apt. 698", "Appartamento 5"; "Unit 196" only after a comma or a line start
+  rule('ADDRESS', new RegExp(`(?<![\\p{L}\\d])${UNIT_STRONG}\\s?#?\\s?\\d{1,5}[A-Za-z]?(?![\\p{L}\\d])`, 'gu')),
+  rule('ADDRESS', new RegExp(`(?<=(?:^|[,>\\n])[ \\t]{0,3})${UNIT_WEAK}\\s?#?\\s?\\d{1,5}[A-Za-z]?(?![\\p{L}\\d])(?![ \\t]+(?:of|de|du|in|for|from|to)(?![\\p{L}]))`, 'gmu')),
 
   // People: after a title, a known first name, or a cue word ("patient", "salarié"...).
   // not after a digit: "…145M. Gehalt" is the end of an ID, not "M. Gehalt"
@@ -252,10 +318,10 @@ export const INTL_PATTERNS: PatternRule[] = [
     'ORG',
     new RegExp(
       // "Facture du X Bank" is a document word + the organisation; "CIN AG302090" is an ID, not a German AG
-      `(?<![\\p{L}\\p{N}-])(?!National\\s+Insurance(?![\\p{L}]))(?!${DOC_WORDS}\\s+(?:${NAME_PARTICLE_PATTERN}|of|from)\\s)(?!${ID_LABELS}\\s)(?:${NAME_WORD}|\\p{Lu}{2,})(?:\\s+(?:${NAME_WORD}|\\p{Lu}{2,}|&|of|and|for|${NAME_PARTICLE_PATTERN})){0,4}\\s+${ORG_SUFFIX}(?![\\p{L}\\p{N}])`,
+      `(?<![\\p{L}\\p{N}-])(?!National\\s+Insurance(?![\\p{L}]))(?!${DOC_WORDS}\\s+(?:${NAME_PARTICLE_PATTERN}|of|from)\\s)(?!${ID_LABELS}\\s)(?:${NAME_WORD}|\\p{Lu}{2,})(?:[ \\t]+(?:${NAME_WORD}|\\p{Lu}{2,}|&|of|and|for|${NAME_PARTICLE_PATTERN})){0,4}[ \\t]+${ORG_SUFFIX}(?![\\p{L}\\p{N}])`,
       'gu'
     ),
-    { trim: /[\s,;:'’-]+$/u }
+    { trim: /[\s,;:'’-]+$/u, validate: (v) => !genericOrg(v) }
   ),
   // ... or a French prefix ("Clinique Al Amal", "Cabinet Benjelloun").
   rule(
@@ -374,7 +440,12 @@ const PACKS: Record<LocaleId, LocalePack> = {
       rule(
         'ADDRESS',
         // starts at a word (not after "-") and the street word is bounded: unbounded, "Ab-Ab-…" was quadratic
-        /(?<![\p{L}-])\p{Lu}[\p{L}-]{0,40}(?:straße|strasse|str\.|weg|gasse|platz|allee|damm|gracht|straat|laan|plein|kade|singel|steeg|dijk)\s+\d{1,4}[a-zA-Z]?(?![\p{L}\d])/gu
+        /(?<![\p{L}-])\p{Lu}[\p{L}-]{0,40}(?:straße|strasse|str\.|weg|gasse|platz|allee|allé|damm|gracht|straat|laan|plein|kade|singel|steeg|dijk|baan|boulevard|markt|ring|ufer|chaussee|vägen|gatan|gata|gränd|torget|stråket|backen|vej|gade|stræde|veien|veg|tie|katu|polku)\s+\d{1,4}[a-zA-Z]?(?:\/\d{1,4})?(?![\p{L}\d])/gu
+      ),
+      // number first: "203 Industrigatan", "62 Tobiasbaan", "4/6 Armin-Mude-Weg"
+      rule(
+        'ADDRESS',
+        /(?<![\p{L}\d/])\d{1,4}(?:\/\d{1,4})?[a-zA-Z]?\s+\p{Lu}[\p{L}-]{0,40}(?:straße|strasse|weg|Weg|gasse|platz|Platz|allee|Allee|damm|gracht|straat|laan|plein|kade|singel|steeg|dijk|baan|boulevard|vägen|gatan|gata|gränd|torget|vej|gade|veien|katu)(?![\p{L}\d])/gu
       ),
       ...POSTCODE_CITY,
       // postcode + town on ONE line: across a newline, "1234 AB\nCity:" is a postcode and the next label

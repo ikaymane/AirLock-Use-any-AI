@@ -4,6 +4,13 @@
 import type { Span } from '../../types';
 import { onNormalized } from './normalize';
 import { FORM_WORDS } from './lexicon';
+import { AMBIGUOUS_FIRST, FIRST_NAME_SET } from './firstnames';
+
+/** A capitalised word on its own ("Caitlin", "Mazzacurati-Giovine", "Hector's"). */
+const CAP_WORD = /(?<![\p{L}\p{N}_@.\/-])\p{Lu}[\p{Ll}'’]+(?:-\p{Lu}\p{Ll}+)?(?![\p{L}\p{N}_@])/gu;
+/** One more name word right after (sticky): a capitalised word, an initial, or a particle + word. */
+const TAIL =
+  /[ ](?:(?:de|del|della|di|da|du|des|la|le|van|von|der|den|ter|ten|bin|ben|ibn|el|al|dos|das|y)[ ])?(\p{Lu}[\p{Ll}'’]+(?:-\p{Lu}[\p{Ll}'’]+)*|\p{Lu}\.|\p{Lu}{2,}(?:-\p{Lu}{2,})?)(?![\p{L}\p{N}])/uy;
 
 export type Culture = 'MA' | 'FR' | 'EN' | 'AR';
 export type Gender = 'f' | 'm';
@@ -128,6 +135,32 @@ function detectNamesRaw(text: string): Span[] {
   for (const m of text.matchAll(CAPS_RE)) {
     if (!/[A-Z]/.test(m[1]) || m[1] !== m[1].toUpperCase() || m[1].length < 3) continue;
     push(m.index!, m[0], 0.75);
+  }
+
+  // 6) the broad first-name list, word by word: "Caitlin Morris", "Melina A. Toso", "for Ronald,".
+  // A name that is also a word or a place ("May", "Will", "Paris", "Julia") needs a surname after it.
+  for (const m of text.matchAll(CAP_WORD)) {
+    const first = m[0].replace(/['’]s$/, '');
+    if (!FIRST_NAME_SET.has(first) && !FIRST_NAME_SET.has(first.split('-')[0])) continue;
+    // "San Francisco", "St. Louis", "Lake Victoria", "Fort William": a place, not a person
+    if (/(?:^|[^\p{L}])(?:San|Santa|Santo|São|Saint|Sainte|St\.?|Ste\.?|Sankt|Port|Fort|Lake|Mount|Mt\.?|Cape|Cap|Puerto|Villa|Ciudad|Rio|Río|Bahía|Isla|Île|Ile)[ ]$/u.test(text.slice(Math.max(0, m.index! - 9), m.index!))) continue;
+    let end = m.index! + first.length;
+    let parts = 0;
+    for (TAIL.lastIndex = end; parts < 3; parts++) {
+      const t = TAIL.exec(text);
+      if (!t || t.index !== end) break;
+      const word = t[1] ?? '';
+      if (STOP.has(word) || NOT_A_NAME.has(word)) break;
+      end = t.index + t[0].length - (t[0].match(/['’]s$/) ? 2 : 0);
+      TAIL.lastIndex = end;
+      if (/['’]s$/.test(t[0])) {
+        parts++;
+        break;
+      }
+    }
+    if (!parts && AMBIGUOUS_FIRST.has(first)) continue;
+    if (STOP.has(first)) continue;
+    push(m.index!, text.slice(m.index!, end), parts ? 0.75 : 0.65);
   }
 
   // 5) lowercase known names ("tell rachid that..."), chat style. Skipped when the name is also a word.
