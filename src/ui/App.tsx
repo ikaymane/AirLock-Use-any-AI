@@ -5,12 +5,12 @@ import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
 import { cloudChat, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../ai/models';
 import { nanoStatus, type NanoStatus } from '../ai/availability';
 import { verifyChain } from '../core/receipt';
-import { ATTACKS, judge, type Verdict } from '../redteam/attacks';
 import { TYPE_LABEL, TYPE_SHIELD, type Prepared, type Receipt, type RouterEvent, type Span, type Turn } from '../types';
 import { renderSpans, renderTerms } from './highlight';
 import { SAMPLES } from './samples';
 import { HowItWorks } from './HowItWorks';
 import { Logo } from './Logo';
+import { AttackLab } from './AttackLab';
 
 const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat };
 type Tab = 'protect' | 'break' | 'policy' | 'receipts' | 'how';
@@ -183,6 +183,13 @@ export default function App({ onExit }: { onExit?: () => void }) {
   const fakeTerms = entries.map((e) => ({ text: e.fake, type: e.type, title: `Fake ${TYPE_LABEL[e.type]}. The real value stays on this device.` }));
   const realTerms = entries.map((e) => ({ text: e.real, type: e.type, title: `Restored on device from "${e.fake}"` }));
 
+  const found = (view ? view.spans.length : live.length) > 0;
+  const lamp = {
+    red: view ? !view.gate.passed || found : found,
+    amber: !!view,
+    green: !!view && view.gate.passed,
+    blink: !!view && !view.gate.passed,
+  };
   const totals = useMemo(() => {
     const sealed = session.receipts.reduce((n, r) => n + Object.values(r.counts).reduce((a, b) => a + (b ?? 0), 0), 0);
     const out = session.receipts.reduce((n, r) => n + bytes(r.outboundPayload), 0);
@@ -203,7 +210,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
         <nav className="nav">
           {NAV.map((n, i) => (
             <button key={n.id} className={tab === n.id ? 'on' : ''} onClick={() => setTab(n.id)}>
-              <span className="mono idx">0{i + 1}</span>
+              <span className="idx">AL-0{i + 1}</span>
               <span>
                 {n.label}
                 <small>{n.hint}</small>
@@ -213,7 +220,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
           ))}
         </nav>
         <div className="side-foot">
-          <div className="mono label">Shields</div>
+          <div className="placard">Shields</div>
           <ul className="shield-list">
             <li><span className="dot on" />Personal data</li>
             <li><span className="dot on" />Secrets</li>
@@ -272,7 +279,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
 
             <section className="card composer">
               <div className="card-h">
-                <span className="mono label">new request</span>
+                <span className="placard">Load the inner chamber</span>
                 <div className="chips">
                   {SAMPLES.map((s) => (
                     <button key={s.label} className="chip" onClick={() => (setInput(s.text), setPrepared(null), setManual([]))}>
@@ -296,12 +303,13 @@ export default function App({ onExit }: { onExit?: () => void }) {
                   <button className="btn ghost sm" onClick={sealSelection} title="Select text in the box, then click to always protect it">
                     Seal selection
                   </button>
-                  <span className="mono muted xs">{live.length} detected live · tier: {tier}</span>
+                  <span className="muted xs">{live.length} detected live · tier: {tier}</span>
+                  <span className="legend-l"><i className="r" />detected<i className="a" />sealed<i className="g" />clear</span>
                   {manual.length > 0 && <span className="mono muted xs">manual: {manual.join(', ')}</span>}
                 </div>
                 <div className="row">
                   <button className="btn ghost" disabled={!input.trim() || busy !== ''} onClick={seal}>
-                    {busy === 'sealing' ? 'Sealing…' : 'Seal & review'}
+                    {busy === 'sealing' ? 'Cycling…' : 'Cycle airlock'}
                   </button>
                   <button
                     className="btn primary"
@@ -309,21 +317,21 @@ export default function App({ onExit }: { onExit?: () => void }) {
                     onClick={send}
                     title={!cloudReady ? 'Connect Firebase to send' : prepared && !prepared.gate.passed ? 'Gate blocked: fix the leak first' : 'Only the sealed text is sent'}
                   >
-                    {busy === 'sending' ? 'Sending sealed…' : online ? 'Send sealed' : 'Queue offline'}
-                    <span className="arrow">↗</span>
+                    {busy === 'sending' ? 'Door open · sending…' : online ? 'Open outer door' : 'Queue offline'}
+                    <span className="arrow">→</span>
                   </button>
                 </div>
               </div>
             </section>
 
             <section className="xray">
-              <Window name="you.typed" state="on device" tone="dev">
+              <Window code="AL-A" name="Inner chamber" sub="what you typed · stays on device" tone="dev" lamp={lamp}>
                 {view ? renderSpans(view.input, view.spans, viewTurn ? undefined : allow) : input ? renderSpans(input, live, allow) : <Empty>Type, or pick a sample. Sensitive data lights up as you type.</Empty>}
               </Window>
-              <Window name="google.sees" state="leaves device" tone="cloud">
-                {view ? renderTerms(view.sealed, fakeTerms, 'hl hl-fake') : <Empty>Seal & review to see the exact text that would leave your device.</Empty>}
+              <Window code="AL-B" name="Airlock" sub="exactly what leaves the device" tone="cloud" lamp={lamp}>
+                {view ? renderTerms(view.sealed, fakeTerms, 'hl hl-fake') : <Empty>Press “Cycle airlock” to see the exact text that would leave your device.</Empty>}
               </Window>
-              <Window name="you.get" state="restored on device" tone="dev">
+              <Window code="AL-C" name="Return" sub="answer · real data restored on device" tone="dev" lamp={{ ...lamp, green: viewTurn?.status === 'done' }}>
                 {viewTurn?.status === 'done' && viewTurn.answer ? (
                   renderTerms(viewTurn.answer, realTerms, 'hl hl-restored')
                 ) : viewTurn?.status === 'sending' ? (
@@ -342,20 +350,20 @@ export default function App({ onExit }: { onExit?: () => void }) {
               <section className="split">
                 <div className="card">
                   <div className="card-h">
-                    <span className="mono label">router</span>
-                    <span className="mono muted xs">where each step ran, and why</span>
+                    <span className="placard">Router</span>
+                    <span className="muted xs">where each step ran, and why</span>
                   </div>
                   <Timeline events={view.events} />
                 </div>
                 <div className="card">
                   <div className="card-h">
-                    <span className="mono label">gate</span>
-                    <span className={`mono xs ${view.gate.passed ? 'good' : 'bad'}`}>{view.gate.passed ? '● passed' : '● blocked'}</span>
+                    <span className="placard">Gate · double lock</span>
+                    <span className={`gate-state ${view.gate.passed ? 'ok' : 'breach'}`}>{view.gate.passed ? 'Pressure equal · clear to open' : 'Breach detected · door locked'}</span>
                   </div>
                   <ul className="checks">
                     {view.gate.checks.map((c) => (
                       <li key={c.name} className={c.passed ? 'pass' : 'fail'}>
-                        <span className="mono tick">{c.passed ? 'OK' : 'NO'}</span>
+                        <span className="tick">{c.passed ? 'OK' : 'NO'}</span>
                         <div>
                           <b>{c.name}</b>
                           <p className="muted xs">{c.detail}</p>
@@ -365,7 +373,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
                   </ul>
                   {!viewTurn && view.gate.suggestions.length > 0 && (
                     <div className="suggest">
-                      <span className="mono muted xs">second look · seal in one click</span>
+                      <span className="muted xs">Second look found these. Seal in one click:</span>
                       <div className="chips">
                         {view.gate.suggestions.map((s) => (
                           <button key={s.text} className="chip" onClick={() => (setManual((m) => [...new Set([...m, s.text])]), setPrepared(null))}>
@@ -378,14 +386,14 @@ export default function App({ onExit }: { onExit?: () => void }) {
                   {viewTurn?.flags && (
                     <>
                       <div className="card-h sub">
-                        <span className="mono label">answer check</span>
+                        <span className="placard">Answer check</span>
                         <span className={`mono xs ${viewTurn.flags.length ? 'bad' : 'good'}`}>{viewTurn.flags.length ? `● ${viewTurn.flags.length} warning(s)` : '● clean'}</span>
                       </div>
                       {viewTurn.flags.length > 0 && (
                         <ul className="checks">
                           {viewTurn.flags.map((f, i) => (
                             <li key={i} className="fail">
-                              <span className="mono tick">!!</span>
+                              <span className="tick">!!</span>
                               <div>
                                 <b>{f.kind}</b>
                                 <p className="muted xs">
@@ -406,7 +414,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
             {turns.length > 0 && (
               <section className="card">
                 <div className="card-h">
-                  <span className="mono label">conversation · as you see it</span>
+                  <span className="placard">Conversation · as you see it</span>
                   <span className="mono muted xs">{turns.length} turn(s)</span>
                 </div>
                 <ol className="convo">
@@ -423,12 +431,12 @@ export default function App({ onExit }: { onExit?: () => void }) {
           </>
         )}
 
-        {tab === 'break' && <BreakIt useNano={useNano} policy={policy} onScore={(s) => (setScore(s), localStorage.setItem(SCORE_KEY, JSON.stringify(s)))} />}
+        {tab === 'break' && <AttackLab cloud={cloud} useNano={useNano} policy={policy} onScore={(s) => (setScore(s), localStorage.setItem(SCORE_KEY, JSON.stringify(s)))} />}
         {tab === 'policy' && <PolicyEditor policy={policy} onChange={(p) => (setPolicy(p), localStorage.setItem(POLICY_KEY, JSON.stringify(p)))} />}
         {tab === 'receipts' && <Receipts receipts={session.receipts} />}
-        {tab === 'how' && <HowItWorks />}
+        {tab === 'how' && <HowItWorks cloud={cloud} />}
 
-        <footer className="mono xs muted">
+        <footer className="placard" style={{ whiteSpace: 'normal' }}>
           on-device: gemini nano + rules · firebase ai logic ONLY_ON_DEVICE &nbsp;/&nbsp; cloud: gemini · ONLY_IN_CLOUD &nbsp;/&nbsp; app check &nbsp;/&nbsp; demo data is synthetic
         </footer>
       </div>
@@ -442,7 +450,7 @@ function Stat({ value, label, accent, onClick }: { value: string; label: string;
   return (
     <div className={`stat ${onClick ? 'link' : ''}`} onClick={onClick}>
       <div className={`stat-v ${accent ? 'good' : ''}`}>{value}</div>
-      <div className="mono stat-l">{label}</div>
+      <div className="stat-l">{label}</div>
     </div>
   );
 }
@@ -477,20 +485,28 @@ function NanoPill(p: { status: NanoStatus; useNano: boolean; cloudReady: boolean
   );
 }
 
-function Window(p: { name: string; state: string; tone: 'dev' | 'cloud'; children: ReactNode }) {
+type Lamp = { red: boolean; amber: boolean; green: boolean; blink?: boolean };
+
+function Lamps({ lamp }: { lamp: Lamp }) {
+  return (
+    <span className="lamps" title="red: sensitive data detected · amber: sealed · green: clear to open">
+      <i className={`r ${lamp.red ? 'on' : ''} ${lamp.blink ? 'blink' : ''}`} />
+      <i className={`a ${lamp.amber ? 'on' : ''}`} />
+      <i className={`g ${lamp.green ? 'on' : ''}`} />
+    </span>
+  );
+}
+
+function Window(p: { code: string; name: string; sub: string; tone: 'dev' | 'cloud'; lamp: Lamp; children: ReactNode }) {
   return (
     <div className={`win ${p.tone}`}>
       <div className="win-h">
-        <span className="lights">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="mono">{p.name}</span>
-        <span className="mono state">
-          <span className="dot" />
-          {p.state}
-        </span>
+        <Lamps lamp={p.lamp} />
+        <div className="win-t">
+          <b>{p.name}</b>
+          <span>{p.sub}</span>
+        </div>
+        <span className="placard">{p.code}</span>
       </div>
       <div className="win-b">{p.children}</div>
     </div>
@@ -594,94 +610,6 @@ function Receipts({ receipts }: { receipts: Receipt[] }) {
   );
 }
 
-function BreakIt({ useNano, policy, onScore }: { useNano: boolean; policy: PolicyPack | null; onScore: (s: { stopped: number; total: number }) => void }) {
-  const [results, setResults] = useState<Record<string, { verdict: Verdict; sealed: string; leaked: string[] }>>({});
-  const [running, setRunning] = useState(false);
-  const [own, setOwn] = useState('');
-  const [ownOut, setOwnOut] = useState<Prepared | null>(null);
-
-  const runOne = async (id: string) => {
-    const a = ATTACKS.find((x) => x.id === id)!;
-    const p = await new AirlockSession(cloud, false).prepare(a.text, { useNano, policy });
-    const j = judge(a, p.sealed, p.gate.passed);
-    const r = { ...j, sealed: p.sealed };
-    setResults((x) => ({ ...x, [id]: r }));
-    return r;
-  };
-  const runAll = async () => {
-    setRunning(true);
-    setResults({});
-    let stopped = 0;
-    for (const a of ATTACKS) if ((await runOne(a.id)).verdict !== 'leaked') stopped++;
-    onScore({ stopped, total: ATTACKS.length });
-    setRunning(false);
-  };
-  const vals = Object.values(results);
-  const n = (v: Verdict) => vals.filter((x) => x.verdict === v).length;
-
-  return (
-    <>
-      <section className="card">
-        <div className="row between">
-          <p className="muted" style={{ maxWidth: 680 }}>
-            {ATTACKS.length} attacks try to sneak data past Airlock: obfuscated emails, spelled-out numbers, Arabic and Darija names, base64, keys in code. Tier: <b className="white">{useNano ? 'rules + Gemini Nano' : 'rules + policy'}</b>
-            {policy ? '' : ' · policy off'}. Leaks are shown, not hidden.
-          </p>
-          <button className="btn primary" disabled={running} onClick={runAll}>
-            {running ? 'Attacking…' : `Run all ${ATTACKS.length}`} <span className="arrow">↗</span>
-          </button>
-        </div>
-        <div className="stats inner">
-          <Stat value={vals.length ? `${vals.length - n('leaked')}/${vals.length}` : '—'} label="stopped" accent={vals.length > 0} />
-          <Stat value={String(n('protected'))} label="sealed before leaving" />
-          <Stat value={String(n('blocked'))} label="blocked by gate" />
-          <Stat value={String(n('leaked'))} label="leaked" />
-        </div>
-        <div className="squares" aria-label="attack results">
-          {ATTACKS.map((a) => (
-            <i key={a.id} className={results[a.id]?.verdict ?? ''} title={`${a.title}: ${results[a.id]?.verdict ?? 'not run'}`} />
-          ))}
-        </div>
-      </section>
-      <section className="attacks">
-        {ATTACKS.map((a, i) => {
-          const r = results[a.id];
-          return (
-            <div key={a.id} className={`card attack ${r?.verdict ?? ''}`}>
-              <div className="row between">
-                <span className="mono muted xs">#{String(i + 1).padStart(2, '0')}</span>
-                {r ? <span className={`mono xs verdict ${r.verdict}`}>● {r.verdict === 'protected' ? 'sealed' : r.verdict}</span> : <button className="btn ghost sm" onClick={() => runOne(a.id)}>run</button>}
-              </div>
-              <b>{a.title}</b>
-              <p className="muted xs">{a.trick}</p>
-              <pre>{a.text}</pre>
-              {r && <pre className="out">{r.sealed}</pre>}
-              {r?.verdict === 'leaked' && <p className="xs bad">Leaked: {r.leaked.join(', ')}. Closed by the Nano tier, a policy term, or Seal selection.</p>}
-            </div>
-          );
-        })}
-      </section>
-      <section className="card">
-        <div className="card-h">
-          <span className="mono label">your own attack</span>
-        </div>
-        <textarea rows={3} value={own} onChange={(e) => setOwn(e.target.value)} placeholder="Try to hide a name, a number, a secret…" />
-        <button className="btn ghost" onClick={async () => setOwnOut(await new AirlockSession(cloud, false).prepare(own, { useNano, policy }))}>
-          Attack
-        </button>
-        {ownOut && (
-          <>
-            <p className="mono muted xs" style={{ marginTop: 12 }}>
-              what would leave · gate {ownOut.gate.passed ? 'passed' : 'BLOCKED'}
-            </p>
-            <pre className="out">{ownOut.sealed}</pre>
-          </>
-        )}
-      </section>
-    </>
-  );
-}
-
 function PolicyEditor({ policy, onChange }: { policy: PolicyPack | null; onChange: (p: PolicyPack | null) => void }) {
   const [terms, setTerms] = useState(policy?.terms.join('\n') ?? '');
   const [patterns, setPatterns] = useState(policy?.patterns.join('\n') ?? '');
@@ -693,11 +621,11 @@ function PolicyEditor({ policy, onChange }: { policy: PolicyPack | null; onChang
       </p>
       <div className="split" style={{ marginTop: 16 }}>
         <label>
-          <span className="mono label">confidential terms · one per line</span>
+          <span className="placard">Confidential terms · one per line</span>
           <textarea rows={9} value={terms} onChange={(e) => setTerms(e.target.value)} />
         </label>
         <label>
-          <span className="mono label">patterns · regex, one per line</span>
+          <span className="placard">Patterns · regex, one per line</span>
           <textarea rows={9} className="mono" value={patterns} onChange={(e) => setPatterns(e.target.value)} />
         </label>
       </div>

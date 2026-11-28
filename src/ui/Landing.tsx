@@ -119,7 +119,7 @@ function HeroDemo() {
   return (
     <div className="demo">
       <div className="demo-wins">
-        <DemoWin name="you.typed" state="on device">
+        <DemoWin name="AL-A · inner chamber" state="on device" lamp={[phase >= 1, phase >= 2, phase >= 3]}>
           <p className="demo-text">
             {typed}
             {phase === 0 && <span className="caret" />}
@@ -129,7 +129,7 @@ function HeroDemo() {
           <span />
           <span />
         </div>
-        <DemoWin name="google.sees" state="leaves device" cloud>
+        <DemoWin name="AL-B · what leaves" state="leaves device" cloud lamp={[false, phase >= 2, phase >= 3]}>
           {phase >= 2 ? <p className="demo-text">{sealed}</p> : <p className="demo-empty">waiting for the airlock…</p>}
         </DemoWin>
       </div>
@@ -147,14 +147,14 @@ function HeroDemo() {
   );
 }
 
-function DemoWin({ name, state, cloud, children }: { name: string; state: string; cloud?: boolean; children: ReactNode }) {
+function DemoWin({ name, state, cloud, lamp, children }: { name: string; state: string; cloud?: boolean; lamp: [boolean, boolean, boolean]; children: ReactNode }) {
   return (
     <div className={`dwin ${cloud ? 'cloud' : ''}`}>
       <div className="dwin-h">
-        <span className="tl">
-          <i />
-          <i />
-          <i />
+        <span className="tl lamp" title="red: sensitive found · amber: sealed · green: clear">
+          <i className={lamp[0] ? 'on' : ''} />
+          <i className={lamp[1] ? 'on' : ''} />
+          <i className={lamp[2] ? 'on' : ''} />
         </span>
         <span className="mono">{name}</span>
         <span className="mono st">
@@ -172,10 +172,10 @@ function Float({ className, title, lines, status }: { className: string; title: 
   return (
     <div className={`float ${className}`} aria-hidden>
       <div className="dwin-h">
-        <span className="tl">
+        <span className="tl lamp">
           <i />
           <i />
-          <i />
+          <i className="on" />
         </span>
         <span className="mono">{title}</span>
         <span className="mono st">
@@ -416,10 +416,10 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           </div>
           <div className="receipt-mock mono rv" style={{ transitionDelay: '120ms' }}>
             <div className="dwin-h">
-              <span className="tl">
+              <span className="tl lamp">
                 <i />
                 <i />
-                <i />
+                <i className="on" />
               </span>
               <span>receipt #8f2a41c0</span>
               <span className="st">
