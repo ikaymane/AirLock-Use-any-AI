@@ -189,9 +189,15 @@ export class Vault {
       [r[0], f[0]],
       [r[r.length - 1], f[f.length - 1]],
     ];
-    for (const [rp, fp] of pairs) {
+    const ctx = context.toLowerCase();
+    const inText = (w: string) => new RegExp(`(?<![\\p{L}])${escapeRe(w.toLowerCase())}(?![\\p{L}])`, 'u').test(ctx);
+    for (const [rp, fpart] of pairs) {
+      let fp = fpart;
       if (rp.length < 3 || this.lookup(rp, 'PERSON') || rp.toLowerCase() === fp.toLowerCase()) continue;
-      if (context.toLowerCase().includes(fp.toLowerCase()) && !context.toLowerCase().includes(rp.toLowerCase())) continue;
+      // the part's fake is a word of the user's text ("Milan" the city): restore would turn that word
+      // into the person, so this part gets another fake of its own
+      for (let i = 0; i < 10 && (inText(fp) || this.fakes.has(fp.toLowerCase())); i++) fp = this.fakePerson(rp);
+      if (inText(fp) || this.fakes.has(fp.toLowerCase()) || fp.toLowerCase() === rp.toLowerCase()) continue;
       this.add({ real: rp, fake: fp, type: 'PERSON' });
     }
   }

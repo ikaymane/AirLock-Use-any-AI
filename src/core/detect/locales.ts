@@ -35,6 +35,7 @@ import {
   NUM,
   PERSON_CUES,
   TITLES,
+  FORM_WORDS,
 } from './lexicon';
 
 export type LocaleId = 'US' | 'UK' | 'EU' | 'FR' | 'MA' | 'IN';
@@ -159,6 +160,16 @@ const GENERIC_ORG_WORD = new Set(
    marketing research development education training care hospital university bank clinic trust foundation partners
    associates holdings holding de la le les du des of and for et und y in on at to with by from`.split(/\s+/),
 );
+
+const FORM_WORD_SET = new Set(FORM_WORDS.map((w) => w.toLowerCase()));
+/** "Performance Goals", "Personal Information", "Release Form": Title Case headings after a role word
+ *  ("Employee Performance Goals"), not people. Names rarely end like abstract nouns. */
+function headingWords(v: string): boolean {
+  return v
+    .split(/[\s-]+/)
+    // (not -ence/-ance/-ies/-ed: Lawrence, Lance, Davies, Ahmed; "-ment" only past 7 letters: Clement)
+    .some((w) => FORM_WORD_SET.has(w.toLowerCase()) || /(?:tion|sion|ness|ship|ities|ogy|ings)$/i.test(w) || (w.length > 7 && /ments?$/i.test(w)));
+}
 
 function genericOrg(v: string): boolean {
   const words = v.split(/\s+/).filter(Boolean);
@@ -310,7 +321,7 @@ export const INTL_PATTERNS: PatternRule[] = [
   rule(
     'PERSON',
     new RegExp(`(?<![\\p{L}])(?:${anyCase(PERSON_CUES)}):?\\s+(?!${NOT_A_NAME}(?![\\p{L}]))(${NAME})`, 'gu'),
-    { group: 1 }
+    { group: 1, validate: (v) => !headingWords(v) }
   ),
 
   // Organisations: legal or sector suffix ("Northwind Logistics Ltd", "Van der Berg Logistics B.V.")...

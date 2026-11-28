@@ -221,6 +221,17 @@ function valueAt(text: string, s: number, end: number, kind: Kind, quoted: boole
 
 const span = (text: string, a: number, b: number, type: EntityType, confidence = 0.8): Span => ({ start: a, end: b, type, value: text.slice(a, b), source: 'rule', confidence });
 
+/** The value of `label` found in text[a, b) (a table cell, a key/value row), typed by the label. */
+export function labelledValue(text: string, a: number, b: number, label: string, opts: { amounts?: boolean } = {}): Span | null {
+  const kind = labelKind(label);
+  if (!kind || (kind === 'MONEY' && !opts.amounts)) return null;
+  const v = valueAt(text, a, b, kind, false, label);
+  return v ? span(text, v[0], v[1], kind === 'HANDLE' ? 'ID' : kind) : null;
+}
+
+/** Whether a cell reads as a label ("Phone Number", "Employee ID") rather than a value. */
+export const isLabel = (s: string) => !!labelKind(s) && !/\d/.test(s);
+
 export function detectFields(text: string, opts: { amounts?: boolean } = {}): Span[] {
   const out: Span[] = [];
   const push = (kind: Kind, a: number, b: number) => {

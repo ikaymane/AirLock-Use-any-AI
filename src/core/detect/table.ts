@@ -3,6 +3,7 @@
 // Ashworth", "EMP-2021-0102") would look harmless. HR and accounting exports are mostly tables.
 // Linear: one pass over the characters, no regex backtracking on cell content.
 import type { EntityType, Span } from '../../types';
+import { isLabel, labelledValue } from './fields';
 
 /** Header / label text -> what its values are. Order matters: "employee_id" is an ID, "due_date" a
  *  date, "account pin" a secret, "company name" an organisation, "file name" nothing. */
@@ -63,8 +64,12 @@ function cells(text: string, from: number, to: number, sep: string): Cell[] {
   return out;
 }
 
+// A header is a row of short labels (no sentence: "Name, address and phone are required." is prose),
+// with enough of them known: two, or one in a two-column table.
 const looksLikeHeader = (labels: string[]) =>
-  labels.length >= 2 && labels.every((l) => l.length <= 40 && !/@|\d{3,}/.test(l)) && labels.filter((l) => columnType(l)).length >= 1;
+  labels.length >= 2 &&
+  labels.every((l) => l.length <= 40 && l.split(/\s+/).length <= 4 && !/@|\d{3,}|[.!?]$/.test(l)) &&
+  labels.filter((l) => columnType(l)).length >= Math.min(2, labels.length);
 
 export function detectTables(text: string, opts: { amounts?: boolean } = {}): Span[] {
   const out: Span[] = [];
@@ -76,13 +81,24 @@ export function detectTables(text: string, opts: { amounts?: boolean } = {}): Sp
   while (li < lines.length) {
     const [hs, he] = lines[li];
     const line = text.slice(hs, he);
-    const sep = ['\t', ';', '|', ','].find((d) => line.split(d).length - 1 >= 1 && (d !== '|' || line.trim().startsWith('|'))) ?? null;
+    // JSON, code and "key: value" lines are not table rows (the fields detector reads those)
+    const codeLike = /["'][^"']*["']\s*:|^\s*[{}[\]]|[{};]\s*$|=/.test(line);
+    let sep = codeLike ? null : (['\t', ';', '|', ','].find((d) => line.split(d).length - 1 >= 1 && (d !== '|' || line.trim().startsWith('|'))) ?? null);
+    // a comma header needs 3+ columns: "Name, address" is more often prose than a CSV
+    if (sep === ',' && line.split(',').length < 3) sep = null;
     if (!sep) {
       li++;
       continue;
     }
     const headCells = cells(text, hs, he, sep).filter((c) => !(sep === '|' && text.slice(c.start, c.end).trim() === '' && (c.start === hs || c.end === he)));
     const labels = headCells.map((c) => text.slice(c.start, c.end).trim());
+    // "| Phone Number | 907-835-3771 |": a key/value table, one labelled field per row
+    if ((sep === '|' || sep === '\t') && labels.length === 2 && isLabel(labels[0]) && labels[1] && !isLabel(labels[1])) {
+      const found = labelledValue(text, headCells[1].start, headCells[1].end, labels[0], opts);
+      if (found) out.push({ ...found, confidence: 0.85 });
+      li++;
+      continue;
+    }
     if (!looksLikeHeader(labels)) {
       li++;
       continue;
@@ -97,18 +113,14 @@ export function detectTables(text: string, opts: { amounts?: boolean } = {}): Sp
       if (!row.includes(sep)) break;
       let rc = cells(text, rs, re, sep);
       if (sep === '|') rc = rc.filter((c, k) => !((k === 0 || k === rc.length - 1) && !text.slice(c.start, c.end).trim()));
+      // a CSV row has the header's shape; a line that does not is where the table ends
+      else if (rc.length !== headCells.length) break;
+      // another header row ("| Last Name | Email |" of the next table) is labels, not data
+      if (looksLikeHeader(rc.map((c) => text.slice(c.start, c.end).trim()))) break;
       rc.forEach((c, k) => {
-        const type = types[k];
-        if (!type || (type === 'MONEY' && !opts.amounts)) return;
-        let a = c.start;
-        let b = c.end;
-        while (a < b && /\s/.test(text[a])) a++;
-        while (b > a && /\s/.test(text[b - 1])) b--;
-        const v = text.slice(a, b);
-        if (v.length < 2 || /^(n\/?a|null|none|-+|—|0)$/i.test(v)) return;
-        if ((type === 'PERSON' || type === 'ORG') && !/\p{L}/u.test(v)) return;
-        if (type === 'ID' && v.length < 3) return; // row numbers
-        out.push({ start: a, end: b, type, value: v, source: 'rule', confidence: 0.85 });
+        if (!types[k]) return;
+        const found = labelledValue(text, c.start, c.end, labels[k], opts);
+        if (found) out.push({ ...found, confidence: 0.85 });
       });
     }
     li = ri;
