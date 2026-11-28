@@ -174,6 +174,9 @@ export class Vault {
       case 'PERSON':
         return this.fakePerson(real);
       case 'EMAIL': {
+        // "julien.moreau@…" next to "Julien Moreau" -> the person's fake: "marc.laurent@example.com"
+        const derived = this.emailFromPeople(real);
+        if (derived) return derived;
         const c: Culture = pick(['MA', 'FR', 'EN']);
         const first = pick(FIRST_NAMES[c][pick(['m', 'f'] as Gender[])]);
         const last = pick(LAST_NAMES[c]);
@@ -232,6 +235,25 @@ export class Vault {
         return `Term-${pick(ANIMALS)}`;
       }
     }
+  }
+
+  /** An email built from people already in the vault, so a fake person keeps a matching fake
+   *  address. Only when EVERY name-like part of the local part is a known person part (otherwise a
+   *  real surname could survive), else null and the caller draws a random one. */
+  private emailFromPeople(real: string): string | null {
+    const local = real.split('@')[0] ?? '';
+    const tokens = local.split(/([._-]+|\d+)/);
+    let mapped = 0;
+    const out = tokens.map((t) => {
+      if (/^[._-]+$/.test(t) || !t) return t;
+      if (/^\d+$/.test(t)) return randDigits(t.length);
+      const e = this.lookup(t, 'PERSON');
+      if (!e) return null;
+      mapped++;
+      return stripAccents(e.fake).toLowerCase().replace(/[^a-z]/g, '');
+    });
+    if (!mapped || out.some((t) => t === null)) return null;
+    return `${out.join('')}@example.com`;
   }
 
   private fakePerson(real: string): string {
@@ -536,14 +558,15 @@ export function fakeAmount(real: string): string {
 type HealthLang = 'en' | 'fr' | 'de' | 'es' | 'nl' | 'it';
 type HealthPool = Partial<Record<HealthLang, string[]>> & { en: string[] };
 const HEALTH_FAKES: Record<'leave' | 'condition' | 'medication', HealthPool> = {
-  // a health absence becomes a non-medical one: the fact "this person is ill" does not leave either
+  // A health absence becomes a NEUTRAL, singular absence: "this person is ill" does not leave,
+  // and the AI does not answer a sick employee with "enjoy your holiday" either.
   leave: {
-    en: ['annual leave', 'parental leave', 'unpaid leave', 'study leave', 'compassionate leave'],
-    fr: ['congé parental', 'congés payés', 'congé sans solde', 'congé de formation', 'congé sabbatique'],
-    de: ['Elternzeit', 'Sonderurlaub', 'Bildungsurlaub', 'Erholungsurlaub'],
-    es: ['permiso retribuido', 'excedencia', 'vacaciones', 'permiso parental'],
-    nl: ['ouderschapsverlof', 'vakantieverlof', 'studieverlof', 'buitengewoon verlof'],
-    it: ['ferie', 'permesso retribuito', 'congedo parentale', 'aspettativa'],
+    en: ['leave of absence', 'extended leave', 'special leave', 'authorised absence'],
+    fr: ['absence prolongée', 'congé exceptionnel', 'absence autorisée', 'congé spécial'],
+    de: ['Sonderurlaub', 'Freistellung', 'Abwesenheit'],
+    es: ['permiso especial', 'ausencia justificada', 'excedencia'],
+    nl: ['buitengewoon verlof', 'afwezigheid', 'bijzonder verlof'],
+    it: ['assenza giustificata', 'permesso speciale', 'aspettativa'],
   },
   condition: {
     en: ['seasonal allergies', 'tendinitis', 'sinusitis', 'eczema', 'gastritis', 'tonsillitis', 'lower back pain', 'plantar fasciitis'],

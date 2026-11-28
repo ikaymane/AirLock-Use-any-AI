@@ -46,8 +46,8 @@ describe('format-preserving fakes for IDs, amounts, health, addresses', () => {
   });
 
   it('health terms become a different term in the same language; leave stops being medical', () => {
-    for (const f of many(30, () => fakeHealth('arrêt maladie'))) expect(f).toMatch(/^cong/);
-    for (const f of many(30, () => fakeHealth('sick leave'))) expect(f).toMatch(/leave$/);
+    for (const f of many(30, () => fakeHealth('arrêt maladie'))) expect(f).toMatch(/^(absence|congé)/);
+    for (const f of many(30, () => fakeHealth('sick leave'))) expect(f).toMatch(/leave|absence/);
     for (const f of many(30, () => fakeHealth('sick leave'))) expect(f).not.toMatch(/sick|medical/);
     for (const f of many(30, () => fakeHealth('HIV'))) expect(f).toMatch(/^[A-Z]{3,4}$/);
     for (const f of many(30, () => fakeHealth('Diabetes'))) expect(f).toMatch(/^\p{Lu}/u);

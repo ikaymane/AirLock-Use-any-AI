@@ -190,3 +190,40 @@ ordered/unordered lists, blockquotes, horizontal rules, simple tables, links.
   `unknown-name` attack ("Zorvan Quillet approved the budget"), delete chat, reload persistence,
   mobile width, no console errors.
 - Security: re-run the audit suite; add a hostile-answer case for the markdown renderer.
+
+## 9. Review outcomes (Opus 5.5 review, 2026-11-28) and builder calls
+
+Applied (marked *call* where the builder decided):
+- **Keys:** one key per chat (`chat-<id>`), index key `chat-index`, dashboard keeps `session-v1`.
+  Deleting a chat crypto-shreds only that chat; an expired/corrupt chat never shreds others.
+- **Retention (*call*):** chats live 7 days idle (`CHAT_TTL_MS`), dashboard keeps 8 h. Sidebar groups
+  Today / Yesterday / Previous 7 days. Revisit if the product wants longer history.
+- **Learned terms (*call*):** "Protect & send" and "Send as is" are remembered across all chats
+  (encrypted in the index), so a false positive asks once.
+- **Stop / failure:** a stopped answer is kept (cut at a safe point, never mid-fake) and recorded;
+  a failed send keeps history clean; both write a receipt with `status`, since the sealed prompt left.
+- **Display state (*call*):** turns are stored in the chat's encrypted session (`AirlockSession.ui`)
+  instead of being rebuilt from sealed history (lossless, nothing new exposed).
+- **Rendering:** markdown is parsed from the SEALED answer and only text nodes are restored; link
+  addresses keep fakes; links are inert while streaming; no images, no HTML sink.
+- **Streaming hold-back:** only a tail that can still grow into a fake is held (no stall on long keys).
+- **Invisible characters** are stripped before restore (the answer check still sees the raw text).
+- **dispose():** no write after delete / forget-everything (no key re-created, nothing re-saved).
+- **Inline stop:** gate returns structured `hits`; manual spans keep their type; `ignored` applies to
+  suggestions; fake-plus-title noise ("Herr Emma") is filtered; measured stop rate on corpus +
+  everyday text: 1–3 in 60 (regression test).
+- **Typing privacy:** `spellCheck=false`, `autoCorrect=off`, Grammarly opt-out on the composer; chat
+  titles never go into `document.title`.
+- **Tabs:** BroadcastChannel keeps tabs in sync (index changes, chat saves, forget everything).
+- **UX:** thinking shimmer, no model ▾, rename, delete with 5 s undo, confirm "Forget everything",
+  auto-scroll with jump-to-latest, Esc stops, focus returns, Ctrl+Shift+O new chat, copy on user and
+  code blocks, shield chip hidden when nothing was protected, "ChatLock by Airlock", dark mode.
+
+Found while driving the app (fixed): health fakes now neutral and singular ("absence prolongée",
+"leave of absence") so the AI doesn't answer a sick employee with "enjoy your leave"; fake emails
+follow the fake person; a chat appears in the list only once its first message is sent (abandoned
+drafts are shredded, orphans cleaned after 10 min); `suggestNamePairs` scans overlapping pairs
+("Ask Brumley Ostrander" was missed).
+
+Retracted: "no CSP" — production builds ship a meta CSP from `vite.config.ts` (tested).
+Not done this iteration: syntax highlighting (code blocks are deliberate monochrome).

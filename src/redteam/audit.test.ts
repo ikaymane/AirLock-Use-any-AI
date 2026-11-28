@@ -6,7 +6,11 @@ import { AirlockSession, type CloudPort } from '../core/pipeline';
 import { Vault, shiftDate } from '../core/vault';
 import { resolveLocales } from '../core/detect/locales';
 import type { EntityType } from '../types';
-import type { PolicyPack } from '../core/detect/policy';
+import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const fixturesDir = join(__dirname, 'fixtures');
 
 const cloud: CloudPort = { configured: () => true, model: 'mock', chat: async (_h, s) => ({ text: s, source: 'mock' }) };
 const STRICT: PolicyPack = { name: 's', terms: [], patterns: [], maskAmounts: true };
@@ -106,5 +110,57 @@ describe('E. malformed stored policy keeps every pack on', () => {
     const s = new AirlockSession(cloud, false);
     const p = await s.prepare('Aadhaar 2345 6789 0124', { useNano: false, policy: { ...STRICT, locales: 'IN' as any } });
     expect(p.sealed).not.toContain('2345 6789 0124');
+  });
+});
+
+describe('F. ChatLock hardening (found driving the app)', () => {
+  const prep = (t: string, policy: PolicyPack | null = null) => new AirlockSession(cloud, false).prepare(t, { useNano: false, policy });
+
+  it('an unknown name right after a cue word is still caught ("Ask Brumley Ostrander")', async () => {
+    const p = await prep('Ask Brumley Ostrander about the merger');
+    expect(p.gate.suggestions.map((s) => s.text)).toEqual(['Brumley Ostrander']);
+  });
+
+  it('a fake name next to a title is not a stop ("Herr Emma", "Manager Sarah")', async () => {
+    for (const t of ['Herr Klaus Weber, Hauptstraße 5, 10115 Berlin. Krankmeldung vom 03.03.2026.', 'Manager Sarah Lee refused the overtime.', 'Please review Mark Means\'s expense report.']) {
+      const p = await prep(t);
+      expect(p.gate.passed, t).toBe(true);
+      expect(p.gate.suggestions, `${t} -> ${p.sealed}`).toEqual([]);
+    }
+  });
+
+  it('a re-scan hit sticking out of a fake by 2 letters does not block ("UK " + fake phone)', async () => {
+    for (let i = 0; i < 20; i++) expect((await prep('UK 07700 900123, Berlin 030 12345678', DEMO_POLICY)).gate.passed).toBe(true);
+  });
+
+  it('the fake email follows the fake person, and never keeps an unknown real part', async () => {
+    const s = new AirlockSession(cloud, false);
+    const p = await s.prepare('Reply to Julien Moreau (julien.moreau@example.net) today', { useNano: false, policy: null });
+    const flat = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z]/g, '');
+    const first = flat(s.vault.lookup('Julien', 'PERSON')!.fake);
+    const last = flat(s.vault.lookup('Moreau', 'PERSON')!.fake);
+    const email = s.vault.lookup('julien.moreau@example.net', 'EMAIL')!.fake;
+    expect(email, s.vault.lookup('Julien Moreau', 'PERSON')!.fake).toBe(`${first}.${last}@example.com`);
+    const q = await new AirlockSession(cloud, false).prepare('Julien wrote from julien.moreau@x.fr', { useNano: false, policy: null });
+    expect(q.sealed.toLowerCase()).not.toContain('moreau');
+    expect(p.gate.passed).toBe(true);
+  });
+
+  it('the inline stop stays rare on everyday and corpus text (<= 3 in 60)', async () => {
+    const texts = [
+      ...readdirSync(fixturesDir).map((f) => JSON.parse(readFileSync(join(fixturesDir, f), 'utf8')).text as string),
+      'Can you summarize the meeting notes from Monday? The Marketing team wants a Q3 plan.',
+      'Write a Python function that parses JSON from the Stripe API.',
+      'What is the capital of Morocco and how far is it from Casablanca?',
+      'Help me write a LinkedIn post about our new product launch in Paris.',
+      'Draft a polite follow-up email about the invoice we sent last week.',
+      'Translate this into French: the meeting is moved to Thursday afternoon.',
+    ];
+    let stops = 0;
+    for (const t of texts) {
+      const p = await prep(t, DEMO_POLICY);
+      if (!p.gate.passed || p.gate.suggestions.length) stops++;
+    }
+    expect(stops).toBeLessThanOrEqual(3);
   });
 });

@@ -1,0 +1,141 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import type { EntityType } from '../../types';
+import { TYPE_LABEL } from '../../types';
+import { Alert, ArrowUp, Shield, StopSq } from './icons';
+
+/** Something the gate wants a decision on before this message can leave. */
+export interface StopItem {
+  text: string;
+  type: EntityType;
+}
+
+export interface StopState {
+  /** true: a lock failed (only Protect or Edit). false: a second look suggests something. */
+  hard: boolean;
+  items: StopItem[];
+}
+
+export interface ComposerHandle {
+  focus(): void;
+}
+
+interface Props {
+  value: string;
+  onChange(v: string): void;
+  onSend(): void;
+  onStop(): void;
+  streaming: boolean;
+  preparing: boolean;
+  disabledReason?: string;
+  shieldCount: number;
+  stop: StopState | null;
+  onProtect(): void;
+  onSendAsIs(): void;
+  onEdit(): void;
+}
+
+const kindOf = (t: EntityType) => (t === 'PERSON' ? 'a name' : TYPE_LABEL[t].toLowerCase());
+
+export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, ref) {
+  const ta = useRef<HTMLTextAreaElement>(null);
+  useImperativeHandle(ref, () => ({ focus: () => ta.current?.focus() }), []);
+
+  // auto-grow, up to ~10 lines
+  useEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 240) + 'px';
+  }, [p.value]);
+
+  const canSend = !!p.value.trim() && !p.streaming && !p.preparing && !p.disabledReason;
+
+  return (
+    <div className="cl-composer-wrap">
+      {p.stop && (
+        <div className={`cl-stopbar ${p.stop.hard ? 'hard' : ''}`} role="alertdialog" aria-label="Needs a look before sending">
+          <Alert width={16} height={16} />
+          <div className="cl-stop-text">
+            {p.stop.items.length === 1 ? (
+              <>
+                <b>“{p.stop.items[0].text}”</b> {p.stop.hard ? `is ${kindOf(p.stop.items[0].type)} that isn't protected yet.` : `might be ${kindOf(p.stop.items[0].type)}.`}
+              </>
+            ) : (
+              <>
+                {p.stop.items.length} things need a look:{' '}
+                {p.stop.items.map((it, i) => (
+                  <b key={i}>
+                    {i ? ', ' : ''}“{it.text}”
+                  </b>
+                ))}
+              </>
+            )}
+          </div>
+          <div className="cl-stop-actions">
+            <button type="button" className="cl-btn primary" onClick={p.onProtect} autoFocus>
+              Protect &amp; send
+            </button>
+            {!p.stop.hard && (
+              <button type="button" className="cl-btn" onClick={p.onSendAsIs}>
+                Send as is
+              </button>
+            )}
+            <button type="button" className="cl-btn ghost" onClick={p.onEdit}>
+              Edit
+            </button>
+          </div>
+        </div>
+      )}
+      <form
+        className="cl-composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSend) p.onSend();
+        }}
+      >
+        <textarea
+          ref={ta}
+          rows={1}
+          value={p.value}
+          placeholder={p.disabledReason ?? 'Message ChatLock'}
+          aria-label="Message"
+          disabled={!!p.disabledReason}
+          // typed text must not reach any other service: no browser spell-check upload, no writing assistants
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="sentences"
+          data-gramm="false"
+          data-gramm_editor="false"
+          data-enable-grammarly="false"
+          onChange={(e) => p.onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (p.stop) p.onProtect();
+              else if (canSend) p.onSend();
+            } else if (e.key === 'Escape' && p.streaming) {
+              e.preventDefault();
+              p.onStop();
+            }
+          }}
+        />
+        <div className="cl-composer-bar">
+          <span className={`cl-live ${p.shieldCount ? 'on' : ''}`} title="Protected on this device before anything is sent">
+            <Shield width={14} height={14} />
+            {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on this device'}
+          </span>
+          {p.streaming ? (
+            <button type="button" className="cl-send stop" onClick={p.onStop} aria-label="Stop generating" title="Stop (Esc)">
+              <StopSq width={14} height={14} />
+            </button>
+          ) : (
+            <button type="submit" className="cl-send" disabled={!canSend} aria-label="Send message">
+              {p.preparing ? <span className="cl-spin" /> : <ArrowUp width={17} height={17} />}
+            </button>
+          )}
+        </div>
+      </form>
+      <p className="cl-disclaimer">ChatLock can make mistakes. Names, numbers and IDs stay on this device; only protected text reaches the AI.</p>
+    </div>
+  );
+});

@@ -11,6 +11,8 @@ export const CHAT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const INDEX_KEY = 'airlock.chats.v1';
 const INDEX_KEY_ID = 'chat-index';
 const CHAT_PREFIX = 'airlock.chat.';
+/** A draft chat younger than this may still be in use in another tab. */
+const ORPHAN_GRACE_MS = 10 * 60 * 1000;
 
 export interface ChatMeta {
   id: string;
@@ -68,6 +70,12 @@ export class ChatStore {
     this.ready = this.load();
   }
 
+  /** Re-read the index (another tab changed it). */
+  reload(): Promise<void> {
+    this.ready = this.writing.then(() => this.load());
+    return this.ready;
+  }
+
   private async load() {
     try {
       const raw = this.deps.storage.getItem(INDEX_KEY);
@@ -84,6 +92,26 @@ export class ChatStore {
     } catch {
       /* fresh start */
     }
+    await this.dropOrphans();
+  }
+
+  /** A chat blob the index does not know (a draft that was never sent, a tab closed mid-way)
+   *  still holds real values: shred it once it is clearly abandoned. */
+  private async dropOrphans() {
+    const known = new Set(this.chats.map((c) => c.id));
+    const orphans: string[] = [];
+    for (let i = 0; i < this.deps.storage.length; i++) {
+      const k = this.deps.storage.key(i);
+      if (!k?.startsWith(CHAT_PREFIX) || known.has(k.slice(CHAT_PREFIX.length))) continue;
+      let savedAt = 0;
+      try {
+        savedAt = (JSON.parse(this.deps.storage.getItem(k) ?? '{}') as { savedAt?: number }).savedAt ?? 0;
+      } catch {
+        /* unreadable: treat as old */
+      }
+      if (this.deps.now() - savedAt > ORPHAN_GRACE_MS) orphans.push(k.slice(CHAT_PREFIX.length));
+    }
+    for (const id of orphans) await this.dropChat(id);
   }
 
   private persist() {
@@ -101,9 +129,10 @@ export class ChatStore {
     return this.writing;
   }
 
-  create(): ChatMeta {
+  /** Add a chat to the index (ChatLock calls this when its first message is actually sent). */
+  create(id: string = crypto.randomUUID()): ChatMeta {
     const now = this.deps.now();
-    const c: ChatMeta = { id: crypto.randomUUID(), title: NEW_CHAT_TITLE, createdAt: now, updatedAt: now };
+    const c: ChatMeta = { id, title: NEW_CHAT_TITLE, createdAt: now, updatedAt: now };
     this.chats = [c, ...this.chats];
     this.persist();
     return c;

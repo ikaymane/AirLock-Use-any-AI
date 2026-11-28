@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AirlockSession, type CloudPort } from '../core/pipeline';
 import { detectSync } from '../core/detect';
 import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
+import { loadPolicy, POLICY_KEY } from './policyStore';
+import { friendlyCloudError } from './cloudErrors';
 import { cloudChat, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../ai/models';
 import { nanoStatus, type NanoStatus } from '../ai/availability';
 import { checkChain, type ChainCheck } from '../core/receipt';
@@ -17,20 +19,8 @@ import { ATTACKS, RULES_TIER_LIMITS } from '../redteam/attacks';
 const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat };
 type Tab = 'protect' | 'break' | 'policy' | 'receipts' | 'how';
 
-const POLICY_KEY = 'airlock.policy.v1';
 const SCORE_KEY = 'airlock.score.v1';
 
-/** Turn SDK errors into something a person can act on. Nothing was sent when these happen. */
-function friendlyCloudError(msg: string): string {
-  if (/appCheck\/|App ?Check/i.test(msg) && /40[03]|fetch-status-error|throttle/i.test(msg))
-    return import.meta.env.DEV
-      ? 'Blocked by Firebase App Check: this browser is not trusted yet. Register its debug token (printed in the browser console as "App Check debug token") in Firebase console > App Check > Apps > ⋮ > Manage debug tokens, or set VITE_APPCHECK_DEBUG_TOKEN in .env.local. Nothing was sent.'
-      : 'Blocked by Firebase App Check: this site is not verified yet (reCAPTCHA Enterprise). Nothing was sent.';
-  if (/PERMISSION_DENIED|not been used|is disabled/i.test(msg))
-    return 'Firebase AI Logic is not enabled for this project yet (run: npx -y firebase-tools@latest init ailogic). Nothing was sent.';
-  if (/quota|429|RESOURCE_EXHAUSTED/i.test(msg)) return 'Gemini quota reached. Try again in a minute. Nothing was sent.';
-  return msg;
-}
 /** Last Attack lab run, but only if it ran the CURRENT attack list; otherwise the measured rules-tier floor. */
 const loadScore = (): { stopped: number; total: number } => {
   const floor = { stopped: ATTACKS.length - RULES_TIER_LIMITS.size, total: ATTACKS.length };
@@ -39,17 +29,6 @@ const loadScore = (): { stopped: number; total: number } => {
     return s && s.total === ATTACKS.length && Number.isInteger(s.stopped) ? s : floor;
   } catch {
     return floor;
-  }
-};
-const loadPolicy = (): PolicyPack | null => {
-  try {
-    const raw = localStorage.getItem(POLICY_KEY);
-    if (raw === null) return DEMO_POLICY;
-    const p = JSON.parse(raw) as PolicyPack | null;
-    if (p === null) return null;
-    return Array.isArray(p.terms) && Array.isArray(p.patterns) ? p : DEMO_POLICY;
-  } catch {
-    return DEMO_POLICY; // corrupted storage must never blank the app
   }
 };
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -69,7 +48,7 @@ const NAV: { id: Tab; label: string; hint: string }[] = [
   { id: 'how', label: 'Architecture', hint: 'How it works' },
 ];
 
-export default function App({ onExit }: { onExit?: () => void }) {
+export default function App({ onExit, onChat }: { onExit?: () => void; onChat?: () => void }) {
   const [session] = useState(() => new AirlockSession(cloud)); // created once (it loads encrypted storage)
   const [tab, setTab] = useState<Tab>('protect');
   const [nano, setNano] = useState<NanoStatus>('unsupported');
@@ -263,6 +242,11 @@ export default function App({ onExit }: { onExit?: () => void }) {
             <li><span className="dot on" />Answer check</li>
             <li><span className="dot on" />Audit receipts</li>
           </ul>
+          {onChat && (
+            <button className="btn sm full" onClick={onChat}>
+              Open ChatLock →
+            </button>
+          )}
           <button className="btn ghost sm full" onClick={forget}>Forget session</button>
           {onExit && (
             <button className="btn ghost sm full" onClick={onExit}>

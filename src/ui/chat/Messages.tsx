@@ -1,0 +1,154 @@
+import { useMemo, useState } from 'react';
+import type { Vault } from '../../core/vault';
+import { stripInvisible } from '../../core/detect/normalize';
+import { TYPE_LABEL, TYPE_SHIELD } from '../../types';
+import { Markdown } from './markdown';
+import { Alert, Check, ChevronRight, Copy, Shield } from './icons';
+import type { ChatTurn } from './turn';
+
+function CopyBtn({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="cl-icon-btn"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).catch(() => {});
+        setDone(true);
+        setTimeout(() => setDone(false), 1400);
+      }}
+    >
+      {done ? <Check /> : <Copy />}
+    </button>
+  );
+}
+
+/** "What left your device": the sealed text with every fake marked. No real value in here. */
+function ShieldDrawer({ turn }: { turn: ChatTurn }) {
+  const parts = useMemo(() => {
+    const fakes = [...turn.fakes].filter((f) => f.text.length > 1).sort((a, b) => b.text.length - a.text.length);
+    if (!fakes.length) return [turn.sealed];
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`(${fakes.map((f) => esc(f.text)).join('|')})`, 'gi');
+    return turn.sealed.split(re).map((part, i) => {
+      const f = fakes.find((x) => x.text.toLowerCase() === part.toLowerCase());
+      return f ? (
+        <mark key={i} className={`cl-fake cl-fake-${TYPE_SHIELD[f.type]}`} title={`${TYPE_LABEL[f.type]} · realistic stand-in`}>
+          {part}
+        </mark>
+      ) : (
+        part
+      );
+    });
+  }, [turn]);
+  return (
+    <div className="cl-drawer">
+      <div className="cl-drawer-head">What left your device</div>
+      <p className="cl-sealed">{parts}</p>
+      <dl className="cl-facts">
+        <div>
+          <dt>Protected</dt>
+          <dd>
+            {turn.protectedCount} {turn.protectedCount === 1 ? 'item' : 'items'} swapped for realistic stand-ins
+          </dd>
+        </div>
+        <div>
+          <dt>Checked by</dt>
+          <dd>{turn.tier === 'rules+nano' ? 'Gemini Nano + rules, on this device' : 'On-device rules'}</dd>
+        </div>
+        {turn.receiptHash && (
+          <div>
+            <dt>Receipt</dt>
+            <dd className="cl-mono">{turn.receiptHash.slice(0, 16)}</dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+export function UserMessage({ turn }: { turn: ChatTurn }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="cl-row cl-row-user">
+      <div className="cl-user">
+        <div className="cl-bubble">{turn.user}</div>
+        <div className="cl-under">
+          <CopyBtn text={turn.user} label="Copy message" />
+          {turn.protectedCount > 0 && (
+            <button type="button" className={`cl-shield-chip ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+              <Shield width={14} height={14} />
+              {turn.protectedCount} protected
+              <ChevronRight width={13} height={13} className="cl-chev" />
+            </button>
+          )}
+        </div>
+        {open && <ShieldDrawer turn={turn} />}
+      </div>
+    </div>
+  );
+}
+
+export function AssistantMessage({ turn, vault, onRetry }: { turn: ChatTurn; vault: Vault; onRetry?: () => void }) {
+  const restore = (t: string) => vault.restore(t).text;
+  const streaming = turn.status === 'streaming' || turn.status === 'thinking';
+  const sealed = stripInvisible(turn.answerSealed ?? '');
+  const source = streaming ? sealed.slice(0, vault.streamCut(sealed)) : sealed;
+  const flags = turn.flags ?? [];
+  return (
+    <div className="cl-row cl-row-ai">
+      <div className="cl-ai">
+        {turn.status === 'error' ? (
+          <div className="cl-error" role="alert">
+            <Alert width={16} height={16} />
+            <div>
+              <p>{turn.error ?? 'Something went wrong.'}</p>
+              {onRetry && (
+                <button type="button" className="cl-link-btn" onClick={onRetry}>
+                  Try again
+                </button>
+              )}
+            </div>
+          </div>
+        ) : !source && streaming ? (
+          <div className="cl-thinking" aria-label="Thinking">
+            <span />
+            <span />
+            <span />
+          </div>
+        ) : (
+          <div aria-live={streaming ? 'polite' : undefined} aria-busy={streaming}>
+            <Markdown source={source} restore={restore} linksLive={!streaming} sentText={turn.sealed} />
+            {streaming && <span className="cl-caret" aria-hidden />}
+          </div>
+        )}
+        {!streaming && turn.status !== 'error' && (
+          <div className="cl-under">
+            <CopyBtn text={turn.answer ?? restore(sealed)} label="Copy answer" />
+            {turn.status === 'stopped' && <span className="cl-note">Stopped</span>}
+          </div>
+        )}
+        {!streaming && flags.length > 0 && (
+          <ul className="cl-flags">
+            {flags.map((f, i) => (
+              <li key={i} title={f.detail}>
+                <Alert width={14} height={14} />
+                {f.kind === 'link'
+                  ? 'Link added by the AI. Check it before opening.'
+                  : f.kind === 'unrestored'
+                    ? 'A detail came back reworded and could not be restored. Double-check it.'
+                    : f.kind === 'hidden'
+                      ? 'Hidden characters were removed from this answer.'
+                      : f.kind === 'secret'
+                        ? 'The answer contains something that looks like a credential.'
+                        : 'The answer contains a risky instruction. Be careful.'}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -75,7 +75,7 @@ const CAP = "[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’]+(?:-[A-ZÀ-ÖØ-Þ][a-zà-öø-�
 const NAME_SEQ = `${CAP}(?:[ ](?:El |Ben |Ait |de |du |van |von )?${CAP}){0,2}`;
 const CUE_RE = new RegExp(`(?:^|[\\s(,;:])(${CUES.join('|')})\\.?[,:]?[ \\t\\n]+(${NAME_SEQ})`, 'g');
 
-const STOP = new Set(['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof', 'Mme', 'Mlle', 'M', 'Monsieur', 'Madame', 'Mademoiselle', 'Me', 'Maître', 'Sidi', 'Lalla', 'Si', 'Dear', 'Hi', 'Hello', 'Bonjour', 'Cher', 'Chère', 'Call', 'Email', 'Write', 'Ask', 'Tell', 'Contact', 'Remind', 'The', 'This', 'That', 'Team', 'All', 'Everyone', 'There', 'Monday', 'Tuesday', 'Lundi', 'Please', 'Merci', 'Thanks', 'Regards', 'Sir', 'Madam', 'Client', 'Patient']);
+const STOP = new Set(['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof', 'Mme', 'Mlle', 'M', 'Monsieur', 'Madame', 'Mademoiselle', 'Me', 'Maître', 'Sidi', 'Lalla', 'Si', 'Dear', 'Hi', 'Hello', 'Bonjour', 'Cher', 'Chère', 'Call', 'Email', 'Write', 'Ask', 'Tell', 'Contact', 'Remind', 'The', 'This', 'That', 'Team', 'All', 'Everyone', 'There', 'Monday', 'Tuesday', 'Lundi', 'Please', 'Merci', 'Thanks', 'Regards', 'Sir', 'Madam', 'Client', 'Patient', 'Thank', 'Send', 'Invite', 'Meet', 'Pay', 'Help', 'Ping', 'Forward', 'Reply', 'Message', 'Text', 'Welcome', 'Congratulate', 'Inform', 'Notify', 'Cc']);
 
 export function detectNames(text: string): Span[] {
   return onNormalized(text, detectNamesRaw);
@@ -148,9 +148,12 @@ const NOT_A_NAME = new Set([
  */
 export function suggestNamePairs(text: string): Span[] {
   const out: Span[] = [];
-  for (const m of text.matchAll(/(?<![\p{L}\p{N}])(\p{Lu}\p{Ll}{2,})[ ](\p{Lu}\p{Ll}{2,}(?:-\p{Lu}\p{Ll}{2,})?)(?![\p{L}\p{N}])/gu)) {
+  // overlapping on purpose (zero-width lookahead): in "Ask Brumley Ostrander", the pair "Ask Brumley"
+  // is skipped as a cue, and "Brumley Ostrander" must still be tested; a consuming match ate "Brumley"
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}])(?=(\p{Lu}\p{Ll}{2,})[ ](\p{Lu}\p{Ll}{2,}(?:-\p{Lu}\p{Ll}{2,})?)(?![\p{L}\p{N}]))/gu)) {
     if (NOT_A_NAME.has(m[1]) || NOT_A_NAME.has(m[2]) || STOP.has(m[1]) || STOP.has(m[2])) continue;
-    out.push({ start: m.index!, end: m.index! + m[0].length, type: 'PERSON', value: m[0], source: 'rule', confidence: 0.4 });
+    const value = `${m[1]} ${m[2]}`;
+    out.push({ start: m.index!, end: m.index! + value.length, type: 'PERSON', value, source: 'rule', confidence: 0.4 });
   }
   return out;
 }

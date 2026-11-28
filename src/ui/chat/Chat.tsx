@@ -1,0 +1,499 @@
+// ChatLock: a ChatGPT/Claude-style chat where every message goes through Airlock.
+// Detect (rules + Gemini Nano when present) -> seal -> gate -> Gemini (sealed only, streamed)
+// -> restore on device. Protection stays out of the way until something needs a decision.
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { AirlockSession, type CloudPort } from '../../core/pipeline';
+import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
+import { detectSync } from '../../core/detect';
+import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../../ai/models';
+import { nanoStatus, type NanoStatus } from '../../ai/availability';
+import type { EntityType, Prepared } from '../../types';
+import { loadPolicy } from '../policyStore';
+import { friendlyCloudError } from '../cloudErrors';
+import { Mark } from '../Logo';
+import { Sidebar } from './Sidebar';
+import { Composer, type ComposerHandle, type StopItem, type StopState } from './Composer';
+import { AssistantMessage, UserMessage } from './Messages';
+import { STARTERS } from './starters';
+import { ArrowDown, Menu } from './icons';
+import { modelLabel, type ChatTurn } from './turn';
+import './chat.css';
+
+const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat, stream: cloudChatStream };
+const UNDO_MS = 5000;
+
+/** Learned "protect" terms -> manual spans (whole words, case-insensitive). */
+function learnedSpans(text: string, terms: LearnedTerm[]) {
+  const out: { start: number; end: number; type: EntityType }[] = [];
+  const lower = text.toLowerCase();
+  const word = (i: number) => i >= 0 && i < text.length && /[\p{L}\p{N}]/u.test(text[i]);
+  for (const t of terms) {
+    const n = t.text.toLowerCase();
+    if (!n) continue;
+    for (let i = lower.indexOf(n); i !== -1; i = lower.indexOf(n, i + 1))
+      if (!word(i - 1) && !word(i + n.length)) out.push({ start: i, end: i + n.length, type: t.type });
+  }
+  return out;
+}
+
+const uniqItems = (items: StopItem[]) => [...new Map(items.filter((i) => i.text.trim()).map((i) => [i.text.toLowerCase(), i])).values()];
+const turnsOf = (s: AirlockSession) => ((s.ui as { turns?: ChatTurn[] } | null)?.turns ?? []).map((t) => (t.status === 'streaming' || t.status === 'thinking' ? { ...t, status: 'stopped' as const } : t));
+
+export default function Chat({ onDashboard }: { onDashboard(): void }) {
+  const [store] = useState(() => new ChatStore());
+  const [chats, setChats] = useState<ChatMeta[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [session, setSession] = useState<AirlockSession | null>(null);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [draft, setDraft] = useState('');
+  const [stop, setStop] = useState<StopState | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [nano, setNano] = useState<NanoStatus>('unsupported');
+  const [nanoProgress, setNanoProgress] = useState<number | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [policy] = useState(loadPolicy);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [confirmForget, setConfirmForget] = useState(false);
+  const [liveCount, setLiveCount] = useState(0);
+  const [atBottom, setAtBottom] = useState(true);
+
+  const sessions = useRef(new Map<string, AirlockSession>());
+  const pending = useRef<{ p: Prepared; text: string; s: AirlockSession; id: string } | null>(null);
+  /** A chat whose first message has not been sent yet: not in the list, shredded if abandoned. */
+  const draftId = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const activeRef = useRef<string | null>(null);
+  const deleting = useRef(new Map<string, number>());
+  const composer = useRef<ComposerHandle>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+  activeRef.current = activeId;
+
+  const cloudReady = firebaseConfigured();
+  const useNano = nano === 'available';
+
+  const syncChats = useCallback(() => setChats(store.chats.filter((c) => !deleting.current.has(c.id))), [store]);
+  const announce = (msg: { type: 'chat' | 'index' | 'forget'; id?: string }) => channel.current?.postMessage(msg);
+
+  const getSession = (id: string) => {
+    let s = sessions.current.get(id);
+    if (!s) sessions.current.set(id, (s = new AirlockSession(cloud, true, chatKeys(id))));
+    return s;
+  };
+
+  // ---------- boot: chats, on-device model, connectivity ----------
+  useEffect(() => {
+    store.ready.then(syncChats);
+    nanoStatus().then(setNano);
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    addEventListener('online', on);
+    addEventListener('offline', off);
+    return () => (removeEventListener('online', on), removeEventListener('offline', off));
+  }, [store, syncChats]);
+
+  const showToast = (text: string, undo?: () => void) => {
+    setToast({ text, undo });
+    window.setTimeout(() => setToast((t) => (t?.text === text ? null : t)), UNDO_MS);
+  };
+
+  const dropDraft = () => {
+    const id = draftId.current;
+    if (!id || store.chats.some((c) => c.id === id)) return void (draftId.current = null);
+    const s = sessions.current.get(id);
+    s?.forget({ shredKey: true });
+    s?.dispose();
+    sessions.current.delete(id);
+    draftId.current = null;
+  };
+
+  // ---------- navigation ----------
+  const newChat = useCallback(() => {
+    abortRef.current?.abort();
+    dropDraft();
+    setActiveId(null);
+    setSession(null);
+    setTurns([]);
+    setStop(null);
+    pending.current = null;
+    setDraft('');
+    setSideOpen(false);
+    setTimeout(() => composer.current?.focus(), 0);
+  }, []);
+
+  const openChat = useCallback(async (id: string, keepDraft = false) => {
+    if (id !== activeRef.current) abortRef.current?.abort();
+    if (id !== draftId.current) dropDraft();
+    const s = getSession(id);
+    await s.ready;
+    setActiveId(id);
+    setSession(s);
+    setTurns(turnsOf(s));
+    setStop(null);
+    pending.current = null;
+    if (!keepDraft) setDraft('');
+    setSideOpen(false);
+    setAtBottom(true);
+    setTimeout(() => composer.current?.focus(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---------- other tabs ----------
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('airlock-chatlock');
+    channel.current = ch;
+    ch.onmessage = async (e: MessageEvent<{ type: string; id?: string }>) => {
+      if (e.data.type === 'forget') {
+        for (const s of sessions.current.values()) s.dispose();
+        sessions.current.clear();
+        await store.reload();
+        syncChats();
+        newChat();
+        return;
+      }
+      await store.reload();
+      syncChats();
+      if (e.data.type === 'chat' && e.data.id && e.data.id === activeRef.current && !abortRef.current) {
+        sessions.current.delete(e.data.id); // re-read what the other tab saved
+        void openChat(e.data.id, true);
+      }
+    };
+    return () => ch.close();
+  }, [store, syncChats, newChat, openChat]);
+
+  // ---------- live shield counter (rules only, debounced) ----------
+  useEffect(() => {
+    const text = draft;
+    const t = window.setTimeout(() => {
+      setLiveCount(text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }).length : 0);
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [draft, policy, store]);
+
+  // ---------- scroll: follow the answer unless the user scrolled up ----------
+  useEffect(() => {
+    const el = thread.current;
+    if (el && atBottom) el.scrollTop = el.scrollHeight;
+  }, [turns, atBottom]);
+  const onScroll = () => {
+    const el = thread.current;
+    if (el) setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+  };
+
+  // ---------- send ----------
+  const commit = async (s: AirlockSession, id: string, p: Prepared, text: string) => {
+    const fakes = p.spans.flatMap((sp) => {
+      const e = s.vault.lookup(sp.value, sp.type);
+      return e ? [{ text: e.fake, type: sp.type }] : [];
+    });
+    const turn: ChatTurn = { id: crypto.randomUUID(), user: text, sealed: p.sealed, fakes, protectedCount: p.spans.length, tier: p.tier, status: 'thinking', time: Date.now() };
+    // this chat's turns, kept locally: the user may switch chats while the answer streams
+    let local = [...turnsOf(s), turn];
+    const show = () => activeRef.current === id && setTurns(local);
+    const update = (patch: Partial<ChatTurn>) => {
+      local = local.map((t) => (t.id === turn.id ? { ...t, ...patch } : t));
+      show();
+    };
+    // the chat exists in the list from its first SENT message on
+    if (!store.chats.some((c) => c.id === id)) {
+      store.create(id);
+      if (draftId.current === id) draftId.current = null;
+      setActiveId(id);
+      activeRef.current = id;
+      setSession(s);
+    }
+    show();
+    setDraft('');
+    setStop(null);
+    pending.current = null;
+    setPreparing(false);
+    setStreaming(true);
+    setAtBottom(true);
+    store.touch(id, text);
+    syncChats();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    try {
+      const r = await s.send(p, { signal: ac.signal, onText: (sealedSoFar) => update({ status: 'streaming', answerSealed: sealedSoFar }) });
+      if (r.status === 'done' || r.status === 'stopped') update({ status: r.status, answerSealed: r.answerSealed, answer: r.answer, flags: r.flags, receiptHash: r.receipt.hash });
+      else update({ status: 'error', error: r.status === 'queued' ? "You're offline. Nothing was sent." : 'Blocked before sending: nothing left this device.' });
+    } catch (e) {
+      const err = e as Error;
+      update(err?.name === 'AbortError' ? { status: 'stopped', answerSealed: '', answer: '' } : { status: 'error', error: friendlyCloudError(err?.message ?? String(e)) });
+    } finally {
+      if (abortRef.current === ac) abortRef.current = null;
+      setStreaming(false);
+      s.ui = { turns: local };
+      s.saveNow();
+      announce({ type: 'chat', id });
+      if (activeRef.current === id) composer.current?.focus();
+    }
+  };
+
+  const send = async (textArg?: string) => {
+    const text = (textArg ?? draft).trim();
+    if (!text || streaming || preparing) return;
+    setPreparing(true);
+    try {
+      let id = activeId;
+      let s = session;
+      if (!id || !s) {
+        id = draftId.current ?? crypto.randomUUID();
+        draftId.current = id;
+        s = getSession(id);
+        await s.ready;
+      }
+      s.ignored = [...store.ignore];
+      const p = await s.prepare(text, { useNano, policy }, learnedSpans(text, store.protect));
+      if (!p.gate.passed || p.gate.suggestions.length) {
+        // the rare moment protection needs a decision: keep the draft, ask in one line
+        pending.current = { p, text, s, id };
+        setDraft(text);
+        setStop(
+          !p.gate.passed
+            ? { hard: true, items: uniqItems((p.gate.hits ?? []).map((h) => ({ text: h.value, type: h.type }))) }
+            : { hard: false, items: uniqItems(p.gate.suggestions.map((x) => ({ text: x.text, type: x.type }))) },
+        );
+        setPreparing(false);
+        return;
+      }
+      await commit(s, id, p, text);
+    } catch (e) {
+      showToast(friendlyCloudError((e as Error).message));
+    } finally {
+      setPreparing(false);
+    }
+  };
+
+  const protectAndSend = async () => {
+    const st = stop;
+    const pend = pending.current;
+    if (!st || !pend) return;
+    for (const it of st.items) store.learnProtect({ text: it.text, type: it.type });
+    setStop(null);
+    pending.current = null;
+    await send(pend.text);
+  };
+
+  const sendAsIs = async () => {
+    const st = stop;
+    const pend = pending.current;
+    if (!st || st.hard || !pend) return;
+    for (const it of st.items) store.learnIgnore(it.text);
+    await commit(pend.s, pend.id, pend.p, pend.text);
+  };
+
+  const retry = (t: ChatTurn) => {
+    const rest = turns.filter((x) => x.id !== t.id);
+    setTurns(rest);
+    if (session) session.ui = { turns: rest };
+    void send(t.user);
+  };
+
+  // ---------- chat management ----------
+  const finalizeDelete = useCallback(
+    async (id: string) => {
+      const timer = deleting.current.get(id);
+      if (timer === undefined) return;
+      window.clearTimeout(timer);
+      sessions.current.get(id)?.dispose();
+      sessions.current.delete(id);
+      await store.remove(id);
+      deleting.current.delete(id);
+      syncChats();
+      announce({ type: 'index' });
+    },
+    [store, syncChats],
+  );
+
+  const deleteChat = (id: string) => {
+    if (id === activeId) newChat();
+    deleting.current.set(id, window.setTimeout(() => void finalizeDelete(id), UNDO_MS));
+    syncChats();
+    showToast('Chat deleted', () => {
+      window.clearTimeout(deleting.current.get(id));
+      deleting.current.delete(id);
+      syncChats();
+      setToast(null);
+    });
+  };
+
+  // a pending delete must not survive closing the tab
+  useEffect(() => {
+    const flush = () => deleting.current.forEach((_t, id) => void finalizeDelete(id));
+    addEventListener('pagehide', flush);
+    return () => removeEventListener('pagehide', flush);
+  }, [finalizeDelete]);
+
+  const forgetAll = async () => {
+    setConfirmForget(false);
+    abortRef.current?.abort();
+    for (const t of deleting.current.values()) window.clearTimeout(t);
+    deleting.current.clear();
+    for (const s of sessions.current.values()) s.dispose();
+    sessions.current.clear();
+    await store.forgetAll();
+    syncChats();
+    newChat();
+    announce({ type: 'forget' });
+    showToast('Everything was forgotten on this device.');
+  };
+
+  // ---------- shortcuts ----------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        newChat();
+      } else if (e.key === 'Escape' && abortRef.current) abortRef.current.abort();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [newChat]);
+
+  const enableNano = async () => {
+    setNanoProgress(0);
+    try {
+      await enableOnDevice((p) => setNanoProgress(p));
+      setNano(await nanoStatus());
+    } catch (e) {
+      showToast(`Gemini Nano could not start: ${(e as Error).message}`);
+    } finally {
+      setNanoProgress(null);
+    }
+  };
+
+  const disabledReason = !cloudReady ? 'Cloud AI is not connected yet' : !online ? "You're offline. Nothing leaves this device." : undefined;
+  const tierLabel = useNano ? 'Gemini Nano + rules, on this device' : 'Rules + policy, on this device';
+  const activeTitle = chats.find((c) => c.id === activeId)?.title;
+
+  return (
+    <div className="cl">
+      <Sidebar
+        chats={chats}
+        activeId={activeId}
+        open={sideOpen}
+        tierLabel={tierLabel}
+        nanoAction={
+          nano === 'downloadable' || nano === 'downloading' || nanoProgress !== null
+            ? { label: nanoProgress !== null ? `Downloading Gemini Nano… ${Math.round(nanoProgress * 100)}%` : 'Turn on Gemini Nano (on-device AI)', run: enableNano }
+            : undefined
+        }
+        onClose={() => setSideOpen(false)}
+        onNew={newChat}
+        onSelect={(id) => void openChat(id)}
+        onRename={(id, t) => (store.rename(id, t), syncChats(), announce({ type: 'index' }))}
+        onDelete={deleteChat}
+        onForget={() => setConfirmForget(true)}
+        onDashboard={onDashboard}
+      />
+      <main className="cl-main">
+        <header className="cl-top">
+          <button type="button" className="cl-icon-btn cl-only-mobile" aria-label="Open chats" onClick={() => setSideOpen(true)}>
+            <Menu />
+          </button>
+          <div className="cl-model">
+            {modelLabel(CLOUD_MODEL)}
+            {activeTitle && <span className="cl-top-title"> · {activeTitle}</span>}
+          </div>
+          <div className={`cl-status ${online ? '' : 'off'}`} title={`${tierLabel}. Only protected text reaches ${modelLabel(CLOUD_MODEL)}.`}>
+            <span className="cl-dot" /> {online ? 'Protected' : 'Offline'}
+          </div>
+        </header>
+
+        <div className="cl-thread" ref={thread} onScroll={onScroll}>
+          {turns.length ? (
+            <div className="cl-col">
+              {turns.map((t) => (
+                <Fragment key={t.id}>
+                  <UserMessage turn={t} />
+                  {session && <AssistantMessage turn={t} vault={session.vault} onRetry={t.status === 'error' ? () => retry(t) : undefined} />}
+                </Fragment>
+              ))}
+            </div>
+          ) : (
+            <div className="cl-empty">
+              <span className="cl-empty-mark">
+                <Mark size={34} />
+              </span>
+              <h1>What are we working on?</h1>
+              <p>Use AI with real client data. Names, numbers and IDs are protected on this device before anything is sent.</p>
+              <div className="cl-starters">
+                {STARTERS.map((s) => (
+                  <button key={s.title} type="button" className="cl-starter" disabled={!!disabledReason || preparing} onClick={() => void send(s.prompt)}>
+                    <b>{s.title}</b>
+                    <span>{s.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {!atBottom && turns.length > 0 && (
+          <button
+            type="button"
+            className="cl-jump"
+            aria-label="Jump to latest"
+            onClick={() => {
+              setAtBottom(true);
+              thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: 'smooth' });
+            }}
+          >
+            <ArrowDown width={16} height={16} />
+          </button>
+        )}
+
+        <Composer
+          ref={composer}
+          value={draft}
+          onChange={(v) => {
+            setDraft(v);
+            if (stop) (setStop(null), (pending.current = null));
+          }}
+          onSend={() => void send()}
+          onStop={() => abortRef.current?.abort()}
+          streaming={streaming}
+          preparing={preparing}
+          disabledReason={disabledReason}
+          shieldCount={liveCount}
+          stop={stop}
+          onProtect={() => void protectAndSend()}
+          onSendAsIs={() => void sendAsIs()}
+          onEdit={() => (setStop(null), (pending.current = null), composer.current?.focus())}
+        />
+      </main>
+
+      {toast && (
+        <div className="cl-toast" role="status">
+          {toast.text}
+          {toast.undo && (
+            <button type="button" onClick={toast.undo}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+
+      {confirmForget && (
+        <div className="cl-modal-scrim" onClick={() => setConfirmForget(false)}>
+          <div className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-forget-title" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cl-forget-title">Forget everything?</h2>
+            <p>Every chat on this device and its encryption keys will be destroyed. This can't be undone.</p>
+            <div className="cl-modal-actions">
+              <button type="button" className="cl-btn ghost" onClick={() => setConfirmForget(false)} autoFocus>
+                Cancel
+              </button>
+              <button type="button" className="cl-btn danger" onClick={() => void forgetAll()}>
+                Forget everything
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

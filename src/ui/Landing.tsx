@@ -218,7 +218,7 @@ const FLOW = [
 ] as const;
 
 /* ---------- page ---------- */
-export function Landing({ onEnter }: { onEnter: () => void }) {
+export function Landing({ onEnter, onChat }: { onEnter: () => void; onChat: () => void }) {
   useReveal();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -241,9 +241,14 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           <button onClick={() => go('lab')}>Attack lab</button>
           <button onClick={() => go('proof')}>Proof</button>
         </nav>
-        <button className="sbtn white sm" onClick={onEnter}>
-          Open dashboard
-        </button>
+        <div className="row">
+          <button className="sbtn line sm" onClick={onEnter}>
+            Dashboard
+          </button>
+          <button className="sbtn white sm" onClick={onChat}>
+            Open ChatLock
+          </button>
+        </div>
       </header>
 
       {/* HERO */}
@@ -267,11 +272,11 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
             Airlock is the on-device security layer between your company and generative AI. Private data is sealed on your device. Only realistic fakes reach the cloud. The real answer comes back to you.
           </p>
           <div className="cta rise" style={{ animationDelay: '320ms' }}>
-            <button className="sbtn white" onClick={onEnter}>
-              Enter the airlock <span className="ar">↗</span>
+            <button className="sbtn white" onClick={onChat}>
+              Start a protected chat <span className="ar">↗</span>
             </button>
-            <button className="sbtn line" onClick={() => go('how')}>
-              See how it works
+            <button className="sbtn line" onClick={onEnter}>
+              Security dashboard
             </button>
           </div>
           <div className="hero-stats rise" style={{ animationDelay: '420ms' }}>
