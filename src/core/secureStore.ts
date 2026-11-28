@@ -8,6 +8,8 @@
 
 const DB = 'airlock-keys';
 const STORE = 'keys';
+/** Default key: the dashboard session. Other surfaces (ChatLock: 'chat-v1') get their own key, so
+ *  crypto-shredding one never makes the other unreadable. */
 const KEY_ID = 'session-v1';
 
 const available = () => typeof indexedDB !== 'undefined' && typeof crypto !== 'undefined' && !!crypto.subtle;
@@ -32,18 +34,22 @@ function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<
   );
 }
 
-let keyPromise: Promise<CryptoKey> | null = null;
+const keyPromises = new Map<string, Promise<CryptoKey>>();
 
-function getKey(): Promise<CryptoKey> {
-  keyPromise ??= (async () => {
-    const existing = await tx<CryptoKey | undefined>('readonly', (s) => s.get(KEY_ID));
-    if (existing) return existing;
-    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    await tx('readwrite', (s) => s.put(key, KEY_ID));
-    return key;
-  })();
-  keyPromise.catch(() => (keyPromise = null));
-  return keyPromise;
+function getKey(keyId: string): Promise<CryptoKey> {
+  let p = keyPromises.get(keyId);
+  if (!p) {
+    p = (async () => {
+      const existing = await tx<CryptoKey | undefined>('readonly', (s) => s.get(keyId));
+      if (existing) return existing;
+      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      await tx('readwrite', (s) => s.put(key, keyId));
+      return key;
+    })();
+    keyPromises.set(keyId, p);
+    p.catch(() => keyPromises.delete(keyId));
+  }
+  return p;
 }
 
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b instanceof Uint8Array ? b : new Uint8Array(b))));
@@ -52,9 +58,9 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export const secureStoreAvailable = available;
 
 /** Encrypt a JSON value. Returns null when this browser can't do it (caller must not persist). */
-export async function sealJSON(value: unknown): Promise<string | null> {
+export async function sealJSON(value: unknown, keyId = KEY_ID): Promise<string | null> {
   if (!available()) return null;
-  const key = await getKey();
+  const key = await getKey(keyId);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = new TextEncoder().encode(JSON.stringify(value));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data));
@@ -64,11 +70,11 @@ export async function sealJSON(value: unknown): Promise<string | null> {
 }
 
 /** Decrypt what sealJSON produced. Null if the key is gone (forgotten) or the data was altered. */
-export async function openJSON<T>(blob: string): Promise<T | null> {
+export async function openJSON<T>(blob: string, keyId = KEY_ID): Promise<T | null> {
   if (!available()) return null;
   try {
     const { iv, ct } = JSON.parse(blob) as { iv: string; ct: string };
-    const key = await getKey();
+    const key = await getKey(keyId);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(ct));
     return JSON.parse(new TextDecoder().decode(pt)) as T;
   } catch {
@@ -77,13 +83,14 @@ export async function openJSON<T>(blob: string): Promise<T | null> {
 }
 
 /** Crypto-shred: delete the keys so every stored copy becomes unreadable / unsignable. */
-export async function destroyKey(): Promise<void> {
-  keyPromise = null;
-  signerPromise = null;
+export async function destroyKey(keyId = KEY_ID): Promise<void> {
+  keyPromises.delete(keyId);
+  // the receipt-signing key belongs to the device session: only the default shred rotates it
+  if (keyId === KEY_ID) signerPromise = null;
   if (!available()) return;
   try {
-    await tx('readwrite', (s) => s.delete(KEY_ID));
-    await tx('readwrite', (s) => s.delete(SIGN_ID));
+    await tx('readwrite', (s) => s.delete(keyId));
+    if (keyId === KEY_ID) await tx('readwrite', (s) => s.delete(SIGN_ID));
   } catch {
     /* nothing stored */
   }

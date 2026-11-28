@@ -116,6 +116,28 @@ export async function cloudChat(history: Content[], sealedMessage: string): Prom
   return { text: res.response.text(), source: (res.response as any).inferenceSource ?? 'in_cloud' };
 }
 
+/** Cloud reasoning, streamed. Same rule: SEALED text only. `onText` gets the full sealed text so far. */
+export async function cloudChatStream(
+  history: Content[],
+  sealedMessage: string,
+  onText: (sealedSoFar: string) => void,
+  signal?: AbortSignal,
+): Promise<{ text: string; source: string }> {
+  const chat: ChatSession = getCloud().startChat({ history });
+  const run = (async () => {
+    const res = await chat.sendMessageStream(sealedMessage);
+    let text = '';
+    for await (const chunk of res.stream) {
+      if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+      text += chunk.text();
+      onText(text);
+    }
+    const final = await res.response;
+    return { text: final.text() || text, source: (final as any).inferenceSource ?? 'in_cloud' };
+  })();
+  return withTimeout(run, 90000, 'Cloud model timed out');
+}
+
 function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(msg)), ms);

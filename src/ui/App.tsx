@@ -136,7 +136,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
       ts.map((t) =>
         t.id !== id
           ? t
-          : r.status === 'done'
+          : r.status === 'done' || r.status === 'stopped'
             ? { ...t, status: 'done', answer: r.answer, answerSealed: r.answerSealed, flags: r.flags, receipt: r.receipt, prepared: { ...t.prepared, events: r.events } }
             : { ...t, status: r.status, prepared: { ...t.prepared, events: r.events } },
       ),

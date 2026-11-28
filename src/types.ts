@@ -52,6 +52,9 @@ export interface GateResult {
   checks: GateCheck[];
   /** Things a second look found that may be sensitive; the user can seal them in one click. */
   suggestions: { text: string; type: EntityType; by: 'rule' | 'nano' }[];
+  /** Unmasked values that made a lock fail (on device only: never put in receipts). Lets the UI
+   *  highlight and protect them in one click. */
+  hits?: { value: string; type: EntityType }[];
 }
 
 export interface AnswerFlag {
@@ -82,6 +85,8 @@ export interface Receipt {
   restore: { restored: number; total: number; unrestored: string[] };
   answerFlags: AnswerFlag[];
   prevHash: string;
+  /** Set when the answer did not complete: the sealed prompt still left, so it is still recorded. */
+  status?: 'stopped' | 'failed';
   /** fingerprint of the device signing key (ECDSA P-256) */
   keyId?: string;
   hash: string;

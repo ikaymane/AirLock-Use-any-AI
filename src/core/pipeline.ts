@@ -15,6 +15,17 @@ export interface CloudPort {
   configured(): boolean;
   model: string;
   chat(history: Content[], sealed: string): Promise<{ text: string; source: string }>;
+  /** Optional streaming variant (sealed text only). `onText` receives the whole sealed answer so far. */
+  stream?(history: Content[], sealed: string, onText: (sealedSoFar: string) => void, signal?: AbortSignal): Promise<{ text: string; source: string }>;
+}
+
+export interface SessionOptions {
+  /** localStorage key of this session (default: the dashboard session). ChatLock: `airlock.chat.<id>`. */
+  storeKey?: string;
+  /** secureStore key namespace (default: the dashboard key). ChatLock: `chat-v1`. */
+  keyId?: string;
+  /** Idle time after which the stored session is shredded (default IDLE_TTL_MS, 8 h). */
+  ttlMs?: number;
 }
 
 export interface Settings {
@@ -37,16 +48,26 @@ export class AirlockSession {
   receipts: Receipt[] = [];
   queue: Queued[] = [];
   ignored: string[] = [];
+  /** Opaque state a UI wants kept with this session (ChatLock: the displayed turns). Encrypted with it. */
+  ui: unknown = null;
   /** Resolves once the encrypted session has been loaded (immediately when not persisting). */
   ready: Promise<void>;
   private writing: Promise<void> = Promise.resolve();
 
-  constructor(private cloud: CloudPort, private persist = true) {
+  private disposed = false;
+  private storeKey: string;
+  private keyId: string | undefined;
+  private ttlMs: number;
+
+  constructor(private cloud: CloudPort, private persist = true, opts: SessionOptions = {}) {
+    this.storeKey = opts.storeKey ?? STORE;
+    this.keyId = opts.keyId;
+    this.ttlMs = opts.ttlMs ?? IDLE_TTL_MS;
     this.ready = persist ? this.load() : Promise.resolve();
   }
 
   // ---------- local half: nothing leaves the device ----------
-  async prepare(input: string, settings: Settings, manual: { start: number; end: number }[] = []): Promise<Prepared> {
+  async prepare(input: string, settings: Settings, manual: { start: number; end: number; type?: EntityType }[] = []): Promise<Prepared> {
     const events: RouterEvent[] = [];
     let t = performance.now();
     const { spans, tier } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored });
@@ -67,7 +88,7 @@ export class AirlockSession {
     events.push({ step: 'seal', where: 'device', ms: performance.now() - t, reason: `${used.length} value(s) swapped for realistic fakes; real↔fake map stays in this browser` });
 
     t = performance.now();
-    const gate = await runGate(sealed, this.vault, settings);
+    const gate = await runGate(sealed, this.vault, { ...settings, ignored: this.ignored });
     events.push({
       step: 'gate',
       where: 'device',
@@ -79,8 +100,11 @@ export class AirlockSession {
   }
 
   // ---------- cloud half: only sealed text, only after the gate ----------
-  async send(p: Prepared): Promise<
-    | { status: 'done'; answerSealed: string; answer: string; flags: AnswerFlag[]; receipt: Receipt; events: RouterEvent[] }
+  async send(
+    p: Prepared,
+    opts: { onText?: (sealedSoFar: string) => void; signal?: AbortSignal } = {},
+  ): Promise<
+    | { status: 'done' | 'stopped'; answerSealed: string; answer: string; flags: AnswerFlag[]; receipt: Receipt; events: RouterEvent[] }
     | { status: 'queued' | 'blocked'; events: RouterEvent[] }
   > {
     const events = [...p.events];
@@ -94,7 +118,31 @@ export class AirlockSession {
     }
 
     let t = performance.now();
-    const { text: answerSealed, source } = await this.cloud.chat(this.history, p.sealed);
+    // Streamed when the caller wants it: the UI gets the SEALED text so far (invisible characters
+    // removed) and decides what is safe to show (Vault.streamCut / restoreStreaming), so a
+    // placeholder never flashes on screen. The gate above is the same for both paths.
+    let streamed = '';
+    let answerSealed: string;
+    let source: string;
+    let stopped = false;
+    try {
+      ({ text: answerSealed, source } =
+        this.cloud.stream && opts.onText
+          ? await this.cloud.stream(this.history, p.sealed, (soFar) => opts.onText!(stripInvisible((streamed = soFar))), opts.signal)
+          : await this.cloud.chat(this.history, p.sealed));
+      if (opts.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+    } catch (e) {
+      // The sealed prompt already left the device: the audit trail records it either way.
+      const aborted = (e as Error)?.name === 'AbortError';
+      await this.writeReceipt(p, { answerSealed: streamed, source: 'in_cloud', flags: [], restored: 0, unrestored: [], status: aborted ? 'stopped' : 'failed' });
+      if (!aborted || !streamed) throw e;
+      // Stop with a partial answer keeps it, like any chat app: it becomes part of the conversation.
+      stopped = true;
+      // keep only what was safe to show: a stop in the middle of a fake must not keep half of it
+      const clean = stripInvisible(streamed);
+      answerSealed = clean.slice(0, this.vault.streamCut(clean));
+      source = 'in_cloud';
+    }
     events.push({
       step: 'pass',
       where: 'cloud',
@@ -105,35 +153,50 @@ export class AirlockSession {
     this.history.push({ role: 'user', parts: [{ type: 'text', text: p.sealed }] }, { role: 'model', parts: [{ type: 'text', text: answerSealed }] });
 
     t = performance.now();
-    const restoredAnswer = this.vault.restore(answerSealed);
-    const { restored, unrestored } = restoredAnswer;
-    const answer = stripInvisible(restoredAnswer.text); // hidden instructions are flagged, never shown or copied
+    // invisible characters go BEFORE restoring: one hidden char inside a fake would otherwise defeat
+    // both the restore and the "came back altered" check (the check below still sees the raw answer)
+    const { text: answer, restored, unrestored } = this.vault.restore(stripInvisible(answerSealed));
     events.push({ step: 'restore', where: 'device', ms: performance.now() - t, reason: `${restored} placeholder(s) swapped back to real data, deterministically (no AI rewrite)` });
 
     t = performance.now();
     const flags = checkAnswer(answerSealed, p.sealed, unrestored);
     events.push({ step: 'check', where: 'device', ms: performance.now() - t, reason: flags.length ? `${flags.length} warning(s) on the answer` : 'Answer check clean: no altered placeholders, new links or risky instructions' });
 
-    const counts: Partial<Record<EntityType, number>> = {};
-    for (const s of p.spans) counts[s.type] = (counts[s.type] ?? 0) + 1;
-    const receipt = await sealReceipt({
-      id: crypto.randomUUID(),
-      time: new Date().toISOString(),
-      tier: p.tier,
-      counts,
-      outboundPayload: p.sealed,
-      outboundSha256: await sha256(p.sealed),
-      cloudModel: this.cloud.model,
-      inferenceSource: source,
-      gate: { passed: p.gate.passed, checks: p.gate.checks },
-      restore: { restored, total: restored + unrestored.length, unrestored },
-      answerFlags: flags,
-      prevHash: this.receipts.at(-1)?.hash ?? 'genesis',
-    }, await getSigner().catch(() => undefined));
-    this.receipts.push(receipt);
+    const receipt = stopped
+      ? this.receipts.at(-1)!
+      : await this.writeReceipt(p, { answerSealed, source, flags, restored, unrestored });
     events.push({ step: 'receipt', where: 'device', ms: 0, reason: `Integrity receipt written: SHA-256 of exactly what left, chained to the previous one${receipt.sig ? `, signed by device key ${receipt.keyId}` : ''}` });
     this.save();
-    return { status: 'done', answerSealed, answer, flags, receipt, events };
+    return { status: stopped ? 'stopped' : 'done', answerSealed, answer, flags, receipt, events };
+  }
+
+  private async writeReceipt(
+    p: Prepared,
+    r: { answerSealed: string; source: string; flags: AnswerFlag[]; restored: number; unrestored: string[]; status?: 'stopped' | 'failed' },
+  ): Promise<Receipt> {
+    const counts: Partial<Record<EntityType, number>> = {};
+    for (const s of p.spans) counts[s.type] = (counts[s.type] ?? 0) + 1;
+    const receipt = await sealReceipt(
+      {
+        id: crypto.randomUUID(),
+        time: new Date().toISOString(),
+        tier: p.tier,
+        counts,
+        outboundPayload: p.sealed,
+        outboundSha256: await sha256(p.sealed),
+        cloudModel: this.cloud.model,
+        inferenceSource: r.source,
+        gate: { passed: p.gate.passed, checks: p.gate.checks },
+        restore: { restored: r.restored, total: r.restored + r.unrestored.length, unrestored: r.unrestored },
+        answerFlags: r.flags,
+        prevHash: this.receipts.at(-1)?.hash ?? 'genesis',
+        ...(r.status ? { status: r.status } : {}),
+      },
+      await getSigner().catch(() => undefined),
+    );
+    this.receipts.push(receipt);
+    this.save();
+    return receipt;
   }
 
   takeQueue(): Prepared[] {
@@ -143,16 +206,29 @@ export class AirlockSession {
     return q;
   }
 
-  forget() {
+  /** Persist now (after a UI-only change such as `ui`). */
+  saveNow() {
+    this.save();
+  }
+
+  /** Never write again (the chat was deleted or everything was forgotten while work was in flight):
+   *  a late save would otherwise re-create a key and re-store real values. */
+  dispose() {
+    this.disposed = true;
+  }
+
+  /** Wipe this session. `shredKey: false` keeps the encryption key (other ChatLock chats share it). */
+  forget(opts: { shredKey?: boolean } = {}) {
     this.vault = new Vault();
     this.history = [];
     this.receipts = [];
     this.queue = [];
     this.ignored = [];
+    this.ui = null;
     if (!this.persist) return;
-    localStorage.removeItem(STORE);
-    localStorage.removeItem(LEGACY_STORE);
-    this.writing = this.writing.then(() => destroyKey());
+    localStorage.removeItem(this.storeKey);
+    if (this.storeKey === STORE) localStorage.removeItem(LEGACY_STORE);
+    if (opts.shredKey !== false) this.writing = this.writing.then(() => destroyKey(this.keyId));
   }
 
   private snapshot() {
@@ -163,19 +239,22 @@ export class AirlockSession {
       // the offline queue only needs what will leave: sealed text, never the raw input
       queue: this.queue.map((q) => ({ prepared: { ...q.prepared, input: '', spans: q.prepared.spans.map((s) => ({ ...s, value: '' })) } })),
       ignored: this.ignored,
+      ui: this.ui,
     };
   }
 
   private save() {
-    if (!this.persist) return;
+    if (!this.persist || this.disposed) return;
     // Local to this browser only, encrypted, never synced or sent anywhere. Writes are
     // serialized so an older snapshot can never overwrite a newer one.
     const snap = this.snapshot();
     this.writing = this.writing
       .then(async () => {
-        const blob = await sealJSON(snap);
-        if (blob) localStorage.setItem(STORE, JSON.stringify({ savedAt: Date.now(), blob }));
-        else localStorage.removeItem(STORE); // no WebCrypto: keep it in memory only
+        if (this.disposed) return;
+        const blob = await sealJSON(snap, this.keyId);
+        if (this.disposed) return; // disposed while encrypting
+        if (blob) localStorage.setItem(this.storeKey, JSON.stringify({ savedAt: Date.now(), blob }));
+        else localStorage.removeItem(this.storeKey); // no WebCrypto: keep it in memory only
       })
       .catch((e) => console.warn('[airlock] could not save session:', (e as Error).message));
   }
@@ -186,23 +265,26 @@ export class AirlockSession {
     this.receipts = j.receipts ?? [];
     this.queue = j.queue ?? [];
     this.ignored = j.ignored ?? [];
+    this.ui = j.ui ?? null;
   }
 
   private async load() {
     try {
       // one-time migration of the old plaintext session, which is then deleted
-      const legacy = localStorage.getItem(LEGACY_STORE);
+      const legacy = this.storeKey === STORE ? localStorage.getItem(LEGACY_STORE) : null;
       if (legacy) {
         localStorage.removeItem(LEGACY_STORE);
         this.apply(JSON.parse(legacy));
         this.save();
         return;
       }
-      const wrapper = JSON.parse(localStorage.getItem(STORE) ?? 'null') as { savedAt: number; blob: string } | null;
+      const wrapper = JSON.parse(localStorage.getItem(this.storeKey) ?? 'null') as { savedAt: number; blob: string } | null;
       if (!wrapper) return;
-      if (!(Date.now() - wrapper.savedAt < IDLE_TTL_MS)) return this.forget();
-      const j = await openJSON<ReturnType<AirlockSession['snapshot']>>(wrapper.blob);
-      if (!j) return this.forget(); // key gone or data tampered with
+      // an expired / unreadable chat is dropped alone; only the dashboard session shreds its key here
+      const own = { shredKey: this.storeKey === STORE };
+      if (!(Date.now() - wrapper.savedAt < this.ttlMs)) return this.forget(own);
+      const j = await openJSON<ReturnType<AirlockSession['snapshot']>>(wrapper.blob, this.keyId);
+      if (!j) return this.forget(own); // key gone or data tampered with
       this.apply(j);
     } catch {
       /* fresh session */

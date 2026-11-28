@@ -7,12 +7,12 @@
 import type { GateResult, EntityType } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
-import { detectNames, suggestNamePairs } from './detect/names';
+import { detectNames, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
 import { detectPolicy, localeOptions, type PolicyPack } from './detect/policy';
 import { detectNano } from './detect/nano';
 import { keyOf, flexiblePattern } from './vault';
 
-export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null }): Promise<GateResult> {
+export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[] }): Promise<GateResult> {
   const checks: GateResult['checks'] = [];
   const suggestions: GateResult['suggestions'] = [];
   const fakes = vault.allFakes();
@@ -22,10 +22,11 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   let withoutFakes = sealed;
   for (const f of [...fakes].sort((a, b) => b.length - a.length)) withoutFakes = withoutFakes.split(f).join(' ');
   const leaked: string[] = [];
+  const hits: NonNullable<GateResult['hits']> = [];
   for (const e of vault.entries.values()) {
     if (e.real.length < 3) continue;
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${flexiblePattern(e.real, e.type)})(?![\\p{L}\\p{N}])`, e.type === 'PERSON' ? 'u' : 'iu');
-    if (re.test(withoutFakes)) leaked.push(e.real);
+    if (re.test(withoutFakes)) (leaked.push(e.real), hits.push({ value: e.real, type: e.type }));
   }
   checks.push({
     name: 'No real value left',
@@ -42,28 +43,46 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
     for (let i = lower.indexOf(fl); fl && i !== -1; i = lower.indexOf(fl, i + 1)) fakeRanges.push([i, i + fl.length]);
   }
   const insideFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start >= a && s.end <= b);
-  const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !insideFake(s) && s.type !== 'DATE');
+  const overlapsFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start < b && a < s.end);
+  /** The part of a hit that is NOT one of our fakes (fake characters blanked out). */
+  const outsideFakes = (s: { start: number; end: number }) => {
+    const cs = [...sealed.slice(s.start, s.end)];
+    for (const [a, b] of fakeRanges) for (let i = Math.max(a, s.start); i < Math.min(b, s.end); i++) cs[i - s.start] = ' ';
+    return cs.join('');
+  };
+  // A hit that only sticks out of a fake by a couple of characters ("UK " + a fake phone, read as a
+  // Moroccan CIN) carries no real value: fewer than 3 letters/digits outside our fakes can't hold one.
+  const excused = (s: { start: number; end: number }) =>
+    insideFake(s) || (overlapsFake(s) && outsideFakes(s).replace(/[^\p{L}\p{N}]/gu, '').length < 3);
+  const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !excused(s) && s.type !== 'DATE');
+  for (const s of rescans) hits.push({ value: s.value, type: s.type });
   checks.push({
     name: 'Rules re-scan clean',
     passed: rescans.length === 0,
     detail: rescans.length ? `Found ${rescans.map((s) => `${s.type}: ${mask(s.value)}`).join(', ')}` : 'Secrets, IDs, cards, phones, emails: none unprotected',
   });
 
-  // Soft check: names heuristic (suggest, don't block: higher false-positive rate)
-  for (const s of [...detectNames(sealed), ...suggestNamePairs(sealed)].filter((s) => !insideFake(s)))
-    if (!isFake(s.value, 'PERSON')) suggestions.push({ text: s.value, type: 'PERSON', by: 'rule' });
+  // Soft check: names heuristic (suggest, don't block: higher false-positive rate).
+  // A name-shaped hit that touches one of our fakes ("Herr Emma", "Manager Sarah", "Walker's") is the
+  // fake plus a title or cue word: it is only kept when what sticks out is itself a known name.
+  const ignored = new Set((opts.ignored ?? []).map((i) => i.toLowerCase()));
+  for (const s of [...detectNames(sealed), ...suggestNamePairs(sealed)].filter((s) => !insideFake(s))) {
+    if (isFake(s.value, 'PERSON') || ignored.has(s.value.toLowerCase())) continue;
+    if (overlapsFake(s) && !(outsideFakes(s).match(/\p{L}[\p{L}'’-]*/gu) ?? []).some((w) => lookupFirstName(w) || lookupLastName(w))) continue;
+    suggestions.push({ text: s.value, type: 'PERSON', by: 'rule' });
+  }
 
   // Second opinion from Gemini Nano, on device
   if (opts.useNano) {
     const nano = await detectNano(sealed, { ignore: fakes, timeoutMs: 6000 });
     if (nano) {
-      for (const s of nano) if (!isFake(s.value, s.type)) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
+      for (const s of nano) if (!isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase())) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
       checks.push({ name: 'Nano second opinion', passed: true, detail: nano.length ? 'Suggestions below' : 'Nothing suspicious' });
     }
   }
 
   const uniq = new Map(suggestions.map((s) => [s.text.toLowerCase(), s]));
-  return { passed: checks.every((c) => c.passed), checks, suggestions: [...uniq.values()] };
+  return { passed: checks.every((c) => c.passed), checks, suggestions: [...uniq.values()], hits };
 }
 
 export function mask(v: string) {

@@ -29,14 +29,15 @@ export function mergeSpans(spans: Span[]): Span[] {
 export interface DetectOptions {
   useNano: boolean;
   policy: PolicyPack | null;
-  manual?: { start: number; end: number }[];
+  /** User-chosen spans; `type` defaults to POLICY (company term). */
+  manual?: { start: number; end: number; type?: EntityType }[];
   ignored?: string[]; // values the user marked as not sensitive
 }
 
 export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): Span[] {
   const manual: Span[] = (opts.manual ?? [])
     .filter((m) => m.end > m.start)
-    .map((m) => ({ start: m.start, end: m.end, type: 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
+    .map((m) => ({ start: m.start, end: m.end, type: m.type ?? 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
   const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text, localeOptions(opts.policy)), ...detectNames(text)];
   return filterIgnored(mergeSpans(all), opts.ignored);
 }
