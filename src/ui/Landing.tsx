@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Logo';
+import { ATTACKS, RULES_TIER_LIMITS } from '../redteam/attacks';
 import './landing.css';
+
+// Same list the Attack lab runs and the red-team test suite enforces: the claim can't drift.
+const ATTACK_TOTAL = ATTACKS.length;
+const ATTACK_STOPPED = ATTACK_TOTAL - RULES_TIER_LIMITS.size;
 
 /* ---------- small hooks ---------- */
 function useReveal() {
@@ -247,7 +252,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
         <Float className="f1" title="gate" status="passed" lines={[['lock 1', 'no real value ✓'], ['lock 2', 'rules re-scan ✓'], ['nano', 'second opinion ✓']]} />
         <Float className="f2" title="receipt" status="chained" lines={[['sealed', '4 items'], ['sha256', '9c1e…a07b'], ['cloud', 'gemini · in_cloud']]} />
         <Float className="f3" title="router" status="live" lines={[['inspect', 'device · 4 ms'], ['seal', 'device · 2 ms'], ['reason', 'cloud · sealed only']]} />
-        <Float className="f4" title="attack lab" status="25/26" lines={[['obfuscated email', 'sealed'], ['darija name', 'sealed'], ['base64 email', 'sealed']]} />
+        <Float className="f4" title="attack lab" status={`${ATTACK_STOPPED}/${ATTACK_TOTAL}`} lines={[['obfuscated email', 'sealed'], ['darija name', 'sealed'], ['base64 email', 'sealed']]} />
 
         <div className="hero-in">
           <button className="badge mono rise" style={{ animationDelay: '60ms' }} onClick={() => go('how')}>
@@ -275,7 +280,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
               <span className="mono">real values sent</span>
             </div>
             <div>
-              <b>25/26</b>
+              <b>
+                {ATTACK_STOPPED}/{ATTACK_TOTAL}
+              </b>
               <span className="mono">attacks stopped</span>
             </div>
             <div>
@@ -370,20 +377,22 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
               <br />
               <span className="dimmed">On stage.</span>
             </h2>
-            <p className="sub">26 attacks: obfuscated emails, spelled-out phone numbers, Arabic and Darija names, base64, keys hidden in code. The score is public, and so is the leak.</p>
+            <p className="sub">
+              {ATTACK_TOTAL} attacks: obfuscated emails, invisible characters, look-alike letters, Arabic and Darija names, base64 and hex, keys hidden in code and JSON. The score is public, and so is the leak.
+            </p>
             <button className="sbtn white" onClick={onEnter}>
               Try to break it <span className="ar">↗</span>
             </button>
           </div>
           <div className="lab-score">
             <div className="big">
-              <CountUp to={25} />
-              <span className="dimmed">/26</span>
+              <CountUp to={ATTACK_STOPPED} />
+              <span className="dimmed">/{ATTACK_TOTAL}</span>
             </div>
             <span className="mono muted">stopped by the rules tier alone · no Nano</span>
             <div className="sq">
-              {Array.from({ length: 26 }, (_, i) => (
-                <i key={i} className={i === 25 ? 'r' : 'g'} style={{ animationDelay: `${300 + i * 45}ms` }} />
+              {Array.from({ length: ATTACK_TOTAL }, (_, i) => (
+                <i key={i} className={i >= ATTACK_STOPPED ? 'r' : 'g'} style={{ animationDelay: `${300 + i * 25}ms` }} />
               ))}
             </div>
             <div className="legend mono">
@@ -393,7 +402,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
               </span>
               <span>
                 <i className="r" />
-                leaked · lowercase name, closed by Nano
+                leaked · name in no dictionary, flagged at the gate, closed by Nano
               </span>
             </div>
           </div>

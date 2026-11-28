@@ -32,9 +32,10 @@ export function renderTerms(text: string, terms: { text: string; type: EntityTyp
   const valid = terms.filter((t) => t.text.length > 1).sort((a, b) => b.text.length - a.text.length);
   if (!valid.length) return [text];
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`(${valid.map((t) => esc(t.text)).join('|')})`, 'g');
+  // case-insensitive: fakes are upper-cased when the real value was ("YOUSSEF" -> "MOHAMMED")
+  const re = new RegExp(`(${valid.map((t) => esc(t.text)).join('|')})`, 'gi');
   return text.split(re).map((part, i) => {
-    const t = valid.find((x) => x.text === part);
+    const t = valid.find((x) => x.text.toLowerCase() === part.toLowerCase());
     return t ? (
       <mark key={i} className={cls} title={t.title ?? TYPE_LABEL[t.type]}>
         {part}

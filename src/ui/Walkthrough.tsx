@@ -187,6 +187,7 @@ function StepData({ step, d }: { step: number; d: Data }) {
               ['No links added by the AI', !d.flags.some((f) => f.kind === 'link')],
               ['No risky instructions', !d.flags.some((f) => f.kind === 'instruction')],
               ['No credentials in the answer', !d.flags.some((f) => f.kind === 'secret')],
+              ['No hidden instructions', !d.flags.some((f) => f.kind === 'hidden')],
             ].map(([name, ok]) => (
               <li key={String(name)} className={ok ? 'pass' : 'fail'}>
                 <span className="tick">{ok ? 'OK' : '!!'}</span>

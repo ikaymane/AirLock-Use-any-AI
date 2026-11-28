@@ -3,7 +3,7 @@
 //   local  -> InferenceMode.ONLY_ON_DEVICE  (Gemini Nano in Chrome; raw text allowed)
 //   cloud  -> InferenceMode.ONLY_IN_CLOUD   (Gemini in the cloud; sealed text only)
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, type GenerativeModel, type ChatSession, type Content } from 'firebase/ai';
 
 const env = import.meta.env;
@@ -17,29 +17,66 @@ let app: FirebaseApp | null = null;
 let local: GenerativeModel | null = null;
 let cloud: GenerativeModel | null = null;
 
+/** App Check proves requests come from this app, so the public Firebase key can't be used to spend our Gemini quota. */
+export const appCheckEnabled = (): boolean => Boolean(env.VITE_RECAPTCHA_ENTERPRISE_KEY);
+
 export function firebaseConfigured(): boolean {
-  return Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+  const base = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID);
+  // Fail closed: a production build never talks to the cloud without App Check.
+  return base && (Boolean(env.DEV) || appCheckEnabled());
 }
+
+// App Check debug mode: development builds on localhost ONLY (a debug token bypasses attestation).
+//   VITE_APPCHECK_DEBUG=true          -> each browser generates its own token, printed in the console
+//   APPCHECK_DEBUG_TOKEN=<uuid>       -> one token registered once, shared by every dev browser/teammate.
+//                                        In .env.local (gitignored), WITHOUT the VITE_ prefix: vite.config
+//                                        injects it into the dev server only and fails any build that contains it.
+declare const __APPCHECK_DEBUG_TOKEN__: string;
+const LOCALHOST = ['localhost', '127.0.0.1', '[::1]'];
+const debugAppCheck = (): boolean | string =>
+  Boolean(env.DEV) && LOCALHOST.includes(globalThis.location?.hostname ?? '')
+    ? __APPCHECK_DEBUG_TOKEN__ || env.VITE_APPCHECK_DEBUG === 'true'
+    : false;
+
+/** Limited-use App Check tokens = replay protection (one short-lived token per request; Web SDK >= 12.14). */
+const aiService = () =>
+  getAI(ensureApp(), { backend: new GoogleAIBackend(), useLimitedUseAppCheckTokens: appCheckEnabled() || Boolean(debugAppCheck()) } as any);
 
 function ensureApp(): FirebaseApp {
   if (app) return app;
-  if (!firebaseConfigured()) throw new Error('Firebase is not configured (.env.local)');
-  app = initializeApp({
+  if (!firebaseConfigured())
+    throw new Error(env.DEV ? 'Firebase is not configured (.env.local)' : 'Cloud disabled: App Check (VITE_RECAPTCHA_ENTERPRISE_KEY) is required in production');
+  const firebaseApp = initializeApp({
     apiKey: env.VITE_FIREBASE_API_KEY,
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
     projectId: env.VITE_FIREBASE_PROJECT_ID,
     appId: env.VITE_FIREBASE_APP_ID,
   });
-  if (env.VITE_APPCHECK_DEBUG === 'true') (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-  if (env.VITE_RECAPTCHA_ENTERPRISE_KEY) {
-    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_KEY), isTokenAutoRefreshEnabled: true });
+  const debug = debugAppCheck();
+  if (debug) {
+    // must be set BEFORE initializeAppCheck; the SDK then exchanges the registered debug token
+    Object.assign(globalThis, { FIREBASE_APPCHECK_DEBUG_TOKEN: debug });
+    initializeAppCheck(firebaseApp, {
+      // With a reCAPTCHA key, dev runs the same provider as production; without one, a placeholder
+      // (never called in debug mode: the SDK uses the debug token exchange instead).
+      provider: env.VITE_RECAPTCHA_ENTERPRISE_KEY
+        ? new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_KEY)
+        : new CustomProvider({ getToken: async () => { throw new Error('App Check debug mode is inactive'); } }),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } else if (env.VITE_RECAPTCHA_ENTERPRISE_KEY) {
+    initializeAppCheck(firebaseApp, {
+      provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
   }
+  app = firebaseApp;
   return app;
 }
 
 function getLocal(): GenerativeModel {
   if (local) return local;
-  const ai = getAI(ensureApp(), { backend: new GoogleAIBackend() });
+  const ai = aiService();
   local = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_ON_DEVICE,
     onDeviceParams: { createOptions: { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] } as any },
@@ -49,7 +86,7 @@ function getLocal(): GenerativeModel {
 
 function getCloud(): GenerativeModel {
   if (cloud) return cloud;
-  const ai = getAI(ensureApp(), { backend: new GoogleAIBackend() });
+  const ai = aiService();
   cloud = getGenerativeModel(ai, { mode: InferenceMode.ONLY_IN_CLOUD, inCloudParams: { model: CLOUD_MODEL, systemInstruction: SYSTEM } });
   return cloud;
 }

@@ -4,22 +4,53 @@ import { detectSync } from '../core/detect';
 import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
 import { cloudChat, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../ai/models';
 import { nanoStatus, type NanoStatus } from '../ai/availability';
-import { verifyChain } from '../core/receipt';
+import { checkChain, type ChainCheck } from '../core/receipt';
+import { getSigner } from '../core/secureStore';
 import { TYPE_LABEL, TYPE_SHIELD, type Prepared, type Receipt, type RouterEvent, type Span, type Turn } from '../types';
 import { renderSpans, renderTerms } from './highlight';
 import { SAMPLES } from './samples';
 import { HowItWorks } from './HowItWorks';
 import { Logo } from './Logo';
 import { AttackLab } from './AttackLab';
+import { ATTACKS, RULES_TIER_LIMITS } from '../redteam/attacks';
 
 const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat };
 type Tab = 'protect' | 'break' | 'policy' | 'receipts' | 'how';
 
 const POLICY_KEY = 'airlock.policy.v1';
 const SCORE_KEY = 'airlock.score.v1';
+
+/** Turn SDK errors into something a person can act on. Nothing was sent when these happen. */
+function friendlyCloudError(msg: string): string {
+  if (/appCheck\/|App ?Check/i.test(msg) && /40[03]|fetch-status-error|throttle/i.test(msg))
+    return import.meta.env.DEV
+      ? 'Blocked by Firebase App Check: this browser is not trusted yet. Register its debug token (printed in the browser console as "App Check debug token") in Firebase console > App Check > Apps > ⋮ > Manage debug tokens, or set VITE_APPCHECK_DEBUG_TOKEN in .env.local. Nothing was sent.'
+      : 'Blocked by Firebase App Check: this site is not verified yet (reCAPTCHA Enterprise). Nothing was sent.';
+  if (/PERMISSION_DENIED|not been used|is disabled/i.test(msg))
+    return 'Firebase AI Logic is not enabled for this project yet (run: npx -y firebase-tools@latest init ailogic). Nothing was sent.';
+  if (/quota|429|RESOURCE_EXHAUSTED/i.test(msg)) return 'Gemini quota reached. Try again in a minute. Nothing was sent.';
+  return msg;
+}
+/** Last Attack lab run, but only if it ran the CURRENT attack list; otherwise the measured rules-tier floor. */
+const loadScore = (): { stopped: number; total: number } => {
+  const floor = { stopped: ATTACKS.length - RULES_TIER_LIMITS.size, total: ATTACKS.length };
+  try {
+    const s = JSON.parse(localStorage.getItem(SCORE_KEY) ?? 'null') as { stopped: number; total: number } | null;
+    return s && s.total === ATTACKS.length && Number.isInteger(s.stopped) ? s : floor;
+  } catch {
+    return floor;
+  }
+};
 const loadPolicy = (): PolicyPack | null => {
-  const raw = localStorage.getItem(POLICY_KEY);
-  return raw === null ? DEMO_POLICY : (JSON.parse(raw) as PolicyPack | null);
+  try {
+    const raw = localStorage.getItem(POLICY_KEY);
+    if (raw === null) return DEMO_POLICY;
+    const p = JSON.parse(raw) as PolicyPack | null;
+    if (p === null) return null;
+    return Array.isArray(p.terms) && Array.isArray(p.patterns) ? p : DEMO_POLICY;
+  } catch {
+    return DEMO_POLICY; // corrupted storage must never blank the app
+  }
 };
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
@@ -39,7 +70,7 @@ const NAV: { id: Tab; label: string; hint: string }[] = [
 ];
 
 export default function App({ onExit }: { onExit?: () => void }) {
-  const session = useRef(new AirlockSession(cloud)).current;
+  const [session] = useState(() => new AirlockSession(cloud)); // created once (it loads encrypted storage)
   const [tab, setTab] = useState<Tab>('protect');
   const [nano, setNano] = useState<NanoStatus>('unsupported');
   const [nanoProgress, setNanoProgress] = useState<number | null>(null);
@@ -53,10 +84,14 @@ export default function App({ onExit }: { onExit?: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [viewId, setViewId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const [score, setScore] = useState<{ stopped: number; total: number } | null>(() => JSON.parse(localStorage.getItem(SCORE_KEY) ?? 'null'));
+  const [score, setScore] = useState<{ stopped: number; total: number }>(loadScore);
   const [, force] = useState(0);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const cloudReady = firebaseConfigured();
+
+  useEffect(() => {
+    session.ready.then(() => force((n) => n + 1)); // show receipts/vault once decrypted
+  }, [session]);
 
   useEffect(() => {
     nanoStatus().then((s) => {
@@ -120,7 +155,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
       setManual([]);
       setPrepared(null);
     } catch (e) {
-      const msg = (e as Error).message;
+      const msg = friendlyCloudError((e as Error).message);
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, status: 'error', error: msg } : t)));
       setError(msg);
     } finally {
@@ -138,7 +173,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
       try {
         applyResult(t.id, await session.send(t.prepared));
       } catch (e) {
-        setTurns((ts) => ts.map((x) => (x.id === t.id ? { ...x, status: 'error', error: (e as Error).message } : x)));
+        setTurns((ts) => ts.map((x) => (x.id === t.id ? { ...x, status: 'error', error: friendlyCloudError((e as Error).message) } : x)));
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,7 +309,7 @@ export default function App({ onExit }: { onExit?: () => void }) {
               <Stat value={String(totals.sealed + (prepared && !viewTurn ? prepared.spans.length : 0))} label="sensitive items sealed" />
               <Stat value={fmtBytes(totals.out)} label="sealed bytes sent" />
               <Stat value="0" label="real values sent" accent />
-              <Stat value={score ? `${score.stopped}/${score.total}` : '—'} label="attack lab score" onClick={() => setTab('break')} />
+              <Stat value={`${score.stopped}/${score.total}`} label="attack lab score" onClick={() => setTab('break')} />
             </section>
 
             <section className="card composer">
@@ -586,19 +621,36 @@ function ReceiptCard({ r, compact }: { r: Receipt; compact?: boolean }) {
 }
 
 function Receipts({ receipts }: { receipts: Receipt[] }) {
-  const [ok, setOk] = useState<boolean | null>(null);
+  const [check, setCheck] = useState<ChainCheck | null>(null);
+  const [keyId, setKeyId] = useState('');
+  useEffect(() => {
+    getSigner().then((s) => setKeyId(s.keyId), () => setKeyId(''));
+  }, []);
+  const verify = async () => {
+    const s = await getSigner().catch(() => null);
+    setCheck(await checkChain(receipts, s ? { keyId: s.keyId, publicJwk: s.publicJwk } : undefined));
+  };
   return (
     <>
       <section className="card">
         <div className="row between">
           <p className="muted" style={{ maxWidth: 640 }}>
-            One receipt per request: what was protected, the exact text that left, and its SHA-256. Each receipt carries the previous one's hash, so an edited log shows up. Security teams can match hashes against their proxy logs.
+            One receipt per request: what was protected, the exact text that left, and its SHA-256. Receipts are chained and signed by this device's key, so an edited, removed or forged receipt shows up. Security teams pin the key fingerprint and match hashes against their proxy logs.
           </p>
-          <button className="btn primary" onClick={async () => setOk(await verifyChain(receipts))}>
-            Verify chain <span className="arrow">✓</span>
+          <button className="btn primary" onClick={verify}>
+            Verify chain and signatures <span className="arrow">✓</span>
           </button>
         </div>
-        {ok !== null && <div className={`banner ${ok ? 'good-b' : 'err'}`}>{ok ? `${receipts.length} receipt(s) verified: hashes and chain intact.` : 'Chain broken: a receipt was altered.'}</div>}
+        {keyId && (
+          <p className="mono xs muted" style={{ marginTop: 10 }}>
+            Device signing key (ECDSA P-256) · fingerprint <b className="white">{keyId}</b>
+          </p>
+        )}
+        {check && (
+          <div className={`banner ${check.ok ? 'good-b' : 'err'}`}>
+            {check.ok ? `${receipts.length} receipt(s) verified: chain intact, ${check.signed} signature(s) valid.` : `Receipt #${check.index + 1} failed: ${check.reason}.`}
+          </div>
+        )}
       </section>
       {receipts.length === 0 && <p className="empty center">No receipts yet. Send a sealed message first.</p>}
       <div className="receipts">
