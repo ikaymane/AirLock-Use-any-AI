@@ -74,14 +74,27 @@ function ensureApp(): FirebaseApp {
   return app;
 }
 
-function getLocal(): GenerativeModel {
-  if (local) return local;
-  const ai = aiService();
-  local = getGenerativeModel(ai, {
-    mode: InferenceMode.ONLY_ON_DEVICE,
-    onDeviceParams: { createOptions: { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] } as any },
-  });
-  return local;
+const localBySchema = new Map<string, GenerativeModel>();
+const LOCAL_CREATE = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
+
+/** The SDK reads `promptOptions` (the JSON schema Nano must follow) from the MODEL, not from each call:
+ *  passed per call it was ignored, Nano answered in prose, and the Nano tier silently fell back to rules. */
+function getLocal(jsonSchema: object | null = null): GenerativeModel {
+  if (!jsonSchema) {
+    if (local) return local;
+    return (local = getGenerativeModel(aiService(), { mode: InferenceMode.ONLY_ON_DEVICE, onDeviceParams: { createOptions: LOCAL_CREATE } as any }));
+  }
+  const key = JSON.stringify(jsonSchema);
+  let m = localBySchema.get(key);
+  if (!m)
+    localBySchema.set(
+      key,
+      (m = getGenerativeModel(aiService(), {
+        mode: InferenceMode.ONLY_ON_DEVICE,
+        onDeviceParams: { createOptions: LOCAL_CREATE, promptOptions: { responseConstraint: jsonSchema } } as any,
+      })),
+    );
+  return m;
 }
 
 let localVision: GenerativeModel | null = null;
@@ -133,11 +146,7 @@ export async function enableOnDevice(onProgress?: (p: number) => void): Promise<
 }
 
 export async function localGenerate(prompt: string, jsonSchema: object | null, timeoutMs: number): Promise<string> {
-  const model = getLocal();
-  const call = model.generateContent(
-    prompt,
-    jsonSchema ? ({ onDeviceParams: { promptOptions: { responseConstraint: jsonSchema } } } as any) : undefined,
-  );
+  const call = getLocal(jsonSchema).generateContent(prompt);
   const res = await withTimeout(call, timeoutMs, 'Gemini Nano timed out');
   const src = (res.response as any).inferenceSource;
   if (src && src !== 'on_device') throw new Error(`Refusing non-local result (${src})`); // belt and braces for invariant I1
