@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { EntityType } from '../../types';
 import { TYPE_LABEL } from '../../types';
-import { Alert, ArrowUp, Shield, StopSq } from './icons';
+import { ArrowUp, StopSq } from './icons';
 
 /** Something the gate wants a decision on before this message can leave. */
 export interface StopItem {
@@ -54,8 +54,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
     <div className="cl-composer-wrap">
       {p.stop && (
         <div className={`cl-stopbar ${p.stop.hard ? 'hard' : ''}`} role="alertdialog" aria-label="Needs a look before sending">
-          <Alert width={16} height={16} />
           <div className="cl-stop-text">
+            <span className="cl-placard">{p.stop.hard ? 'Blocked before sending' : 'Needs a look'}</span>
             {p.stop.items.length === 1 ? (
               <>
                 <b>“{p.stop.items[0].text}”</b> {p.stop.hard ? `is ${kindOf(p.stop.items[0].type)} that isn't protected yet.` : `might be ${kindOf(p.stop.items[0].type)}.`}
@@ -120,9 +120,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           }}
         />
         <div className="cl-composer-bar">
-          <span className={`cl-live ${p.shieldCount ? 'on' : ''}`} title="Protected on this device before anything is sent">
-            <Shield width={14} height={14} />
-            {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on this device'}
+          <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
+            {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
           </span>
           {p.streaming ? (
             <button type="button" className="cl-send stop" onClick={p.onStop} aria-label="Stop generating" title="Stop (Esc)">

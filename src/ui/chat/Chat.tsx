@@ -10,17 +10,17 @@ import { nanoStatus, type NanoStatus } from '../../ai/availability';
 import type { EntityType, Prepared } from '../../types';
 import { loadPolicy } from '../policyStore';
 import { friendlyCloudError } from '../cloudErrors';
-import { Mark } from '../Logo';
 import { Sidebar } from './Sidebar';
 import { Composer, type ComposerHandle, type StopItem, type StopState } from './Composer';
 import { AssistantMessage, UserMessage } from './Messages';
 import { STARTERS } from './starters';
-import { ArrowDown, Menu } from './icons';
+import { ArrowDown, Menu, Moon, Sun } from './icons';
 import { modelLabel, type ChatTurn } from './turn';
 import './chat.css';
 
 const cloud: CloudPort = { configured: firebaseConfigured, model: CLOUD_MODEL, chat: cloudChat, stream: cloudChatStream };
 const UNDO_MS = 5000;
+const THEME_KEY = 'chatlock.theme';
 
 /** Learned "protect" terms -> manual spans (whole words, case-insensitive). */
 function learnedSpans(text: string, terms: LearnedTerm[]) {
@@ -58,6 +58,25 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const [confirmForget, setConfirmForget] = useState(false);
   const [liveCount, setLiveCount] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {
+      /* storage blocked */
+    }
+    return matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  const toggleTheme = () =>
+    setTheme((t) => {
+      const next = t === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        /* storage blocked */
+      }
+      return next;
+    });
 
   const sessions = useRef(new Map<string, AirlockSession>());
   const pending = useRef<{ p: Prepared; text: string; s: AirlockSession; id: string } | null>(null);
@@ -371,7 +390,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const activeTitle = chats.find((c) => c.id === activeId)?.title;
 
   return (
-    <div className="cl">
+    <div className="cl" data-theme={theme}>
       <Sidebar
         chats={chats}
         activeId={activeId}
@@ -399,9 +418,12 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
             {modelLabel(CLOUD_MODEL)}
             {activeTitle && <span className="cl-top-title"> · {activeTitle}</span>}
           </div>
-          <div className={`cl-status ${online ? '' : 'off'}`} title={`${tierLabel}. Only protected text reaches ${modelLabel(CLOUD_MODEL)}.`}>
-            <span className="cl-dot" /> {online ? 'Protected' : 'Offline'}
-          </div>
+          <span className={`cl-placard cl-status ${online ? 'ok' : 'warn'}`} title={`${tierLabel}. Only protected text reaches ${modelLabel(CLOUD_MODEL)}.`}>
+            {online ? 'Protected' : 'Offline'}
+          </span>
+          <button type="button" className="cl-tool" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+            {theme === 'dark' ? <Sun width={16} height={16} /> : <Moon width={16} height={16} />}
+          </button>
         </header>
 
         <div className="cl-thread" ref={thread} onScroll={onScroll}>
@@ -416,16 +438,17 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
             </div>
           ) : (
             <div className="cl-empty">
-              <span className="cl-empty-mark">
-                <Mark size={34} />
-              </span>
-              <h1>What are we working on?</h1>
-              <p>Use AI with real client data. Names, numbers and IDs are protected on this device before anything is sent.</p>
+              <span className="cl-placard">ChatLock · Gemini behind Airlock</span>
+              <h1>
+                What are we working on?
+                <span>Your data stays on this device.</span>
+              </h1>
               <div className="cl-starters">
-                {STARTERS.map((s) => (
+                {STARTERS.map((s, i) => (
                   <button key={s.title} type="button" className="cl-starter" disabled={!!disabledReason || preparing} onClick={() => void send(s.prompt)}>
+                    <span className="cl-starter-n">{String(i + 1).padStart(2, '0')}</span>
                     <b>{s.title}</b>
-                    <span>{s.hint}</span>
+                    <span className="cl-starter-hint">{s.hint}</span>
                   </button>
                 ))}
               </div>

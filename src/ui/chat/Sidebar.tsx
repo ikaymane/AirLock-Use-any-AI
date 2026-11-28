@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMeta } from '../../core/chatStore';
 import { Mark } from '../Logo';
-import { Close, Dots, Pencil, Plus, Shield, Trash } from './icons';
+import { Close, Dots, Pencil, Plus, Trash } from './icons';
 
 interface Props {
   chats: ChatMeta[];
@@ -100,7 +100,8 @@ export function Sidebar(p: Props) {
             <Mark size={22} />
           </span>
           <span className="cl-brand-name">
-            ChatLock <small>by Airlock</small>
+            CHATLOCK
+            <small>by Airlock</small>
           </span>
           <button type="button" className="cl-icon-btn cl-only-mobile" aria-label="Close menu" onClick={p.onClose}>
             <Close />
@@ -123,11 +124,8 @@ export function Sidebar(p: Props) {
         </nav>
         <div className="cl-side-foot">
           <div className="cl-protect">
-            <Shield width={16} height={16} />
-            <div>
-              <b>On-device protection</b>
-              <small>{p.tierLabel}</small>
-            </div>
+            <span className="cl-placard ok">On-device protection</span>
+            <small>{p.tierLabel}</small>
           </div>
           {p.nanoAction && (
             <button type="button" className="cl-foot-btn accent" onClick={p.nanoAction.run}>

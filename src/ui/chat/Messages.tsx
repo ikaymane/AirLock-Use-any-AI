@@ -3,7 +3,7 @@ import type { Vault } from '../../core/vault';
 import { stripInvisible } from '../../core/detect/normalize';
 import { TYPE_LABEL, TYPE_SHIELD } from '../../types';
 import { Markdown } from './markdown';
-import { Alert, Check, ChevronRight, Copy, Shield } from './icons';
+import { Alert, Check, ChevronRight, Copy } from './icons';
 import type { ChatTurn } from './turn';
 
 function CopyBtn({ text, label = 'Copy' }: { text: string; label?: string }) {
@@ -45,7 +45,12 @@ function ShieldDrawer({ turn }: { turn: ChatTurn }) {
   }, [turn]);
   return (
     <div className="cl-drawer">
-      <div className="cl-drawer-head">What left your device</div>
+      <div className="cl-drawer-head">
+        <span>What left your device</span>
+        <span className="cl-drawer-st">
+          <i /> sealed
+        </span>
+      </div>
       <p className="cl-sealed">{parts}</p>
       <dl className="cl-facts">
         <div>
@@ -79,9 +84,8 @@ export function UserMessage({ turn }: { turn: ChatTurn }) {
           <CopyBtn text={turn.user} label="Copy message" />
           {turn.protectedCount > 0 && (
             <button type="button" className={`cl-shield-chip ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-              <Shield width={14} height={14} />
               {turn.protectedCount} protected
-              <ChevronRight width={13} height={13} className="cl-chev" />
+              <ChevronRight width={12} height={12} className="cl-chev" />
             </button>
           )}
         </div>
