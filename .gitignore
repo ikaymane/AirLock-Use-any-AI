@@ -9,3 +9,4 @@ dist
 # secrets: App Check debug tokens and any local token notes
 *[Tt]oken*.txt
 *debug*token*
+.eval-data/
