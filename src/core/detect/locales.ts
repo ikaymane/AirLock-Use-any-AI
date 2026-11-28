@@ -155,7 +155,7 @@ export const INTL_PATTERNS: PatternRule[] = [
   // Any national format when labelled: "Tel: ...", "Mobile ...", "téléphone : ...".
   rule(
     'PHONE',
-    /(?<![\p{L}])(?:[Pp]hone|PHONE|[Tt]el(?:ephone)?|TEL|[Mm]obile|[Mm]ob|[Cc]ell(?:phone)?|[Ff]ax|WhatsApp|[Tt]él(?:éphone)?|[Pp]ortable|[Tt]elefon|[Hh]andy|[Tt]eléfono|[Mm]óvil|[Cc]elular|[Tt]elefone|[Tt]elefono)\.?(?:\s*(?:[Nn]o\.?|[Nn]umber|[Nn]r\.?|#|n°|nº))?\s*[:#.]?\s*((?:\+|00)?[\d(][\d \xA0()./-]{5,22}\d)/gu,
+    /(?<![\p{L}])(?:[Pp]hone|PHONE|[Tt]el(?:ephone)?|TEL|[Mm]obile|[Mm]ob|[Cc]ell(?:phone)?|[Ff]ax|WhatsApp|[Tt]él(?:éphone)?|[Pp]ortable|[Tt]elefon|[Hh]andy|[Tt]eléfono|[Mm]óvil|[Cc]elular|[Tt]elefone|[Tt]elefono)\.?(?:\s*(?:[Nn]o\.?|[Nn]umber|[Nn]r\.?|#|n°|nº))?\s*(?:[:#.]\s*)?((?:\+|00)?[\d(][\d \xA0()./-]{5,22}\d)/gu,
     { group: 1, validate: digitsBetween(7, 15) }
   ),
 
@@ -174,7 +174,7 @@ export const INTL_PATTERNS: PatternRule[] = [
   // Case, file, contract, member, invoice, record numbers (English, French, Spanish, German labels).
   rule(
     'ID',
-    /\b(?:[Dd]ossier|[Cc]ase|[Ff]ile|[Rr]ef(?:erence)?|[Rr]éf(?:érence)?|[Mm]atter|[Cc]ontract|[Cc]ontrat|[Ii]nvoice|[Ff]acture|[Pp]olicy|[Cc]laim|[Mm]ember(?:ship)?\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Ss]ubscriber\s+ID|[Gg]roup\s+(?:[Nn]umber|[Nn]o\.?)|[Pp]atient\s+ID|[Ii]nsurance\s+ID|MRN|[Mm]edical\s+[Rr]ecord(?:\s+[Nn]umber)?|[Ee]mployee\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Ss]taff\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Pp]ayroll\s+(?:ID|[Nn]umber)|[Mm]atricule|[Ll]icen[cs]e|[Dd]ocket|[Ee]xpediente|[Aa]ktenzeichen)\s*(?:[Nn][°º]|[Nn]o\.?|[Nn]umber|[Nn]um\.?|[Nn]r\.?|#|:)?\s*(?:[:#]\s*)?([A-Z0-9][A-Za-z0-9/.-]*\d[A-Za-z0-9/-]*)/g,
+    /\b(?:[Dd]ossier|[Cc]ase|[Ff]ile|[Rr]ef(?:erence)?|[Rr]éf(?:érence)?|[Mm]atter|[Cc]ontract|[Cc]ontrat|[Ii]nvoice|[Ff]acture|[Pp]olicy|[Cc]laim|[Mm]ember(?:ship)?\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Ss]ubscriber\s+ID|[Gg]roup\s+(?:[Nn]umber|[Nn]o\.?)|[Pp]atient\s+ID|[Ii]nsurance\s+ID|MRN|[Mm]edical\s+[Rr]ecord(?:\s+[Nn]umber)?|[Ee]mployee\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Ss]taff\s+(?:ID|[Nn]umber|[Nn]o\.?)|[Pp]ayroll\s+(?:ID|[Nn]umber)|[Mm]atricule|[Ll]icen[cs]e|[Dd]ocket|[Ee]xpediente|[Aa]ktenzeichen)(?:\s*(?:[Nn][°º]|[Nn]o\.?|[Nn]umber|[Nn]um\.?|[Nn]r\.?|#|:))?\s*(?:[:#]\s*)?([A-Z0-9][A-Za-z0-9/.-]*\d[A-Za-z0-9/-]*)/g,
     { group: 1, validate: (v) => v.length >= 3 }
   ),
   rule('ID', /\b[Nn][°º]\s*([A-Z0-9][A-Za-z0-9/.-]*\d[A-Za-z0-9/-]*)/g, { group: 1 }),
@@ -182,7 +182,7 @@ export const INTL_PATTERNS: PatternRule[] = [
   // Bank account numbers when labelled ("Account No. 41022389", "compte n° ...", "Kontonummer ...").
   rule(
     'BANK_ACCOUNT',
-    /(?<![\p{L}])(?:[Aa]ccount|[Aa]cct\.?|[Aa]\/[Cc]|[Nn]uméro\s+de\s+compte|[Cc]ompte(?:\s+bancaire)?|[Kk]onto(?:nummer|-?[Nn]r\.?)?|[Nn]úmero\s+de\s+cuenta|[Cc]uenta|[Rr]ekening(?:nummer)?|[Cc]onto)(?:\s+(?:[Nn]umber|[Nn]o\.?|[Nn]r\.?|n°|nº|#|numéro))?\s*[:#]?\s*(\d(?:[ -]?\d){5,19})(?![ -]?\d)/gu,
+    /(?<![\p{L}])(?:[Aa]ccount|[Aa]cct\.?|[Aa]\/[Cc]|[Nn]uméro\s+de\s+compte|[Cc]ompte(?:\s+bancaire)?|[Kk]onto(?:nummer|-?[Nn]r\.?)?|[Nn]úmero\s+de\s+cuenta|[Cc]uenta|[Rr]ekening(?:nummer)?|[Cc]onto)(?:\s+(?:[Nn]umber|[Nn]o\.?|[Nn]r\.?|n°|nº|#|numéro))?\s*(?:[:#]\s*)?(\d(?:[ -]?\d){5,19})(?![ -]?\d)/gu,
     { group: 1 }
   ),
 
@@ -276,8 +276,8 @@ const CITY = "\\p{Lu}[\\p{L}'’-]+(?:\\s(?:am|an|im|bei|sur|en)\\s\\p{Lu}[\\p{L
 
 /** 5-digit postcode + city (France, Germany, Spain, Italy...), at the start of a line, after a comma, or with a country prefix. */
 const POSTCODE_CITY: PatternRule[] = [
-  rule('ADDRESS', new RegExp(`(?<=(?:^|[,\\n])[ \\t]{0,3})\\d{5}\\s+${CITY}`, 'gmu')),
-  rule('ADDRESS', new RegExp(`(?<![\\p{L}\\d])[A-Z]{1,2}-\\d{5}\\s+${CITY}`, 'gu')),
+  rule('ADDRESS', new RegExp(`(?<=(?:^|[,\\n])[ \\t]{0,3})\\d{5}[ \\t]+${CITY}`, 'gmu')),
+  rule('ADDRESS', new RegExp(`(?<![\\p{L}\\d])[A-Z]{1,2}-\\d{5}[ \\t]+${CITY}`, 'gu')),
 ];
 
 const PACKS: Record<LocaleId, LocalePack> = {
@@ -291,7 +291,7 @@ const PACKS: Record<LocaleId, LocalePack> = {
       rule('NATIONAL_ID', /(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])/g, { validate: (v) => ssnValid(v) || itinValid(v) }),
       rule(
         'NATIONAL_ID',
-        /(?<![\p{L}])(?:SSN|SS#|S\.S\.N\.?|ITIN|[Ss]ocial\s+[Ss]ecurity(?:\s+(?:[Nn]umber|[Nn]o\.?|#))?)\s*[:#]?\s*(\d{3}[ -]?\d{2}[ -]?\d{4})(?!\d)/gu,
+        /(?<![\p{L}])(?:SSN|SS#|S\.S\.N\.?|ITIN|[Ss]ocial\s+[Ss]ecurity(?:\s+(?:[Nn]umber|[Nn]o\.?|#))?)\s*(?:[:#]\s*)?(\d{3}[ -]?\d{2}[ -]?\d{4})(?!\d)/gu,
         { group: 1, validate: (v) => ssnValid(v) || itinValid(v) }
       ),
       rule('PHONE', /(?<![\d+][ .-]?)(?<!\w)(?:1[ .-]?)?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![ .-]?\d)/g),
@@ -300,8 +300,8 @@ const PACKS: Record<LocaleId, LocalePack> = {
         // the city prefix may only start at a word boundary: unanchored, "AAAA…" retried it at every letter (quadratic)
         new RegExp(`(?:(?<![\\p{L}\\d.'’-])\\p{Lu}[\\p{L}.'’-]+(?:\\s\\p{Lu}[\\p{L}.'’-]+){0,2},\\s*)?(?<![\\p{L}])${US_STATES}\\s+\\d{5}(?:-\\d{4})?(?!\\d)`, 'gu')
       ),
-      rule('ADDRESS', /(?<![\p{L}])(?:ZIP|[Zz]ip)(?:\s*[Cc]ode)?\s*[:#]?\s*(\d{5}(?:-\d{4})?)(?!\d)/gu, { group: 1 }),
-      rule('BANK_ACCOUNT', /(?<![\p{L}])(?:[Rr]outing|ABA|RTN)(?:\s+(?:[Nn]umber|[Nn]o\.?|#))?\s*[:#]?\s*(\d{9})(?!\d)/gu, {
+      rule('ADDRESS', /(?<![\p{L}])(?:ZIP|[Zz]ip)(?:\s*[Cc]ode)?\s*(?:[:#]\s*)?(\d{5}(?:-\d{4})?)(?!\d)/gu, { group: 1 }),
+      rule('BANK_ACCOUNT', /(?<![\p{L}])(?:[Rr]outing|ABA|RTN)(?:\s+(?:[Nn]umber|[Nn]o\.?|#))?\s*(?:[:#]\s*)?(\d{9})(?!\d)/gu, {
         group: 1,
         validate: abaRoutingValid,
       }),
@@ -320,7 +320,7 @@ const PACKS: Record<LocaleId, LocalePack> = {
         'NATIONAL_ID',
         /(?<![\p{L}\d])(?!BG|GB|KN|NK|NT|TN|ZZ)[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D](?![\p{L}\d])/gu
       ),
-      rule('NATIONAL_ID', /(?<![\p{L}])NHS\s*(?:[Nn]umber|[Nn]o\.?|#)?\s*[:#]?\s*(\d{3}[ -]?\d{3}[ -]?\d{4})(?!\d)/gu, {
+      rule('NATIONAL_ID', /(?<![\p{L}])NHS(?:\s*(?:[Nn]umber|[Nn]o\.?|#))?\s*(?:[:#]\s*)?(\d{3}[ -]?\d{3}[ -]?\d{4})(?!\d)/gu, {
         group: 1,
         validate: nhsNumberValid,
       }),
@@ -331,10 +331,10 @@ const PACKS: Record<LocaleId, LocalePack> = {
         'ADDRESS',
         /(?<![\p{L}\d])(?:\p{Lu}\p{Ll}+(?:[ -]\p{Lu}\p{Ll}+)?,?\s+)?(?:GIR ?0AA|[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]? ?\d[ABD-HJLNP-UW-Z]{2})(?![\p{L}\d])/gu
       ),
-      rule('BANK_ACCOUNT', /(?<![\p{L}])[Ss]ort[ -]?[Cc]ode\s*[:#]?\s*(\d{2}[- ]?\d{2}[- ]?\d{2})(?!\d)/gu, { group: 1 }),
+      rule('BANK_ACCOUNT', /(?<![\p{L}])[Ss]ort[ -]?[Cc]ode\s*(?:[:#]\s*)?(\d{2}[- ]?\d{2}[- ]?\d{2})(?!\d)/gu, { group: 1 }),
       rule(
         'ID',
-        /(?<![\p{L}])VAT\s*(?:[Nn]o\.?|[Nn]umber|[Rr]eg(?:istration)?(?:\s+[Nn]o\.?)?)?\s*[:#]?\s*(GB ?\d{3} ?\d{4} ?\d{2}(?: ?\d{3})?)(?!\d)/gu,
+        /(?<![\p{L}])VAT(?:\s*(?:[Nn]o\.?|[Nn]umber|[Rr]eg(?:istration)?(?:\s+[Nn]o\.?)?))?\s*(?:[:#]\s*)?(GB ?\d{3} ?\d{4} ?\d{2}(?: ?\d{3})?)(?!\d)/gu,
         { group: 1 }
       ),
     ],
@@ -354,14 +354,14 @@ const PACKS: Record<LocaleId, LocalePack> = {
       ),
       rule(
         'ID',
-        /(?<![\p{L}])(?:VAT(?:\s+(?:ID|[Nn]o\.?|[Nn]umber|[Rr]eg\.?))?|TVA(?:\s+intracommunautaire)?|USt-?Id(?:Nr)?\.?|BTW(?:-?nummer)?|P\.?\s?IVA|Partita\s+IVA|IVA|NIF|CIF|NIPC)\s*[:#]?\s*([A-Z]{2}[ .]?[A-Z0-9+*][A-Z0-9+* .]{1,14}[A-Z0-9])(?![\p{L}\d])/gu,
+        /(?<![\p{L}])(?:VAT(?:\s+(?:ID|[Nn]o\.?|[Nn]umber|[Rr]eg\.?))?|TVA(?:\s+intracommunautaire)?|USt-?Id(?:Nr)?\.?|BTW(?:-?nummer)?|P\.?\s?IVA|Partita\s+IVA|IVA|NIF|CIF|NIPC)\s*(?:[:#]\s*)?([A-Z]{2}[ .]?[A-Z0-9+*][A-Z0-9+* .]{1,14}[A-Z0-9])(?![\p{L}\d])/gu,
         { group: 1, validate: euVatValid }
       ),
       rule('NATIONAL_ID', /(?<![\p{L}\d])(?:[XYZ][ -]?\d{7}|\d{8})[ -]?[TRWAGMYFPDXBNJZSQVHLCKE](?![\p{L}\d])/gu, {
         validate: spanishIdValid,
       }),
       rule('NATIONAL_ID', /(?<![\p{L}\d])[A-Z]{6}\d{2}[A-EHLMPRST]\d{2}[A-Z]\d{3}[A-Z](?![\p{L}\d])/gu),
-      rule('NATIONAL_ID', /(?<![\p{L}])(?:BSN|[Bb]urgerservicenummer|[Ss]ofinummer)\s*[:#]?\s*(\d{4}[ .]?\d{2}[ .]?\d{3})(?!\d)/gu, {
+      rule('NATIONAL_ID', /(?<![\p{L}])(?:BSN|[Bb]urgerservicenummer|[Ss]ofinummer)\s*(?:[:#]\s*)?(\d{4}[ .]?\d{2}[ .]?\d{3})(?!\d)/gu, {
         group: 1,
         validate: bsnValid,
       }),
@@ -375,7 +375,9 @@ const PACKS: Record<LocaleId, LocalePack> = {
         /(?<![\p{L}-])\p{Lu}[\p{L}-]{0,40}(?:straße|strasse|str\.|weg|gasse|platz|allee|damm|gracht|straat|laan|plein|kade|singel|steeg|dijk)\s+\d{1,4}[a-zA-Z]?(?![\p{L}\d])/gu
       ),
       ...POSTCODE_CITY,
-      rule('ADDRESS', /(?<![\p{L}\d])[1-9]\d{3} ?(?!SA|SD|SS)[A-Z]{2}\s+\p{Lu}\p{Ll}+(?![\p{L}])/gu),
+      // postcode + town on ONE line: across a newline, "1234 AB\nCity:" is a postcode and the next label
+      rule('ADDRESS', /(?<![\p{L}\d])[1-9]\d{3} ?(?!SA|SD|SS)[A-Z]{2}[ \t]+\p{Lu}\p{Ll}+(?![\p{L}])/gu),
+      rule('ADDRESS', /(?<![\p{L}\d])(?:[Pp]ostcode|[Pp]ostal [Cc]ode|PLZ|[Cc]ode [Pp]ostal|CP)\s*(?:[:#]\s*)?([1-9]\d{3} ?(?!SA|SD|SS)[A-Z]{2}|\d{5})(?![\p{L}\d])/gu, { group: 1 }),
     ],
     healthTerms: [
       'Krankmeldung', 'krankgeschrieben', 'Arbeitsunfähigkeit(?:sbescheinigung)?', 'baja médica', 'baja por enfermedad',
@@ -397,12 +399,12 @@ const PACKS: Record<LocaleId, LocalePack> = {
       ),
       rule(
         'NATIONAL_ID',
-        /(?<![\p{L}])(?:NIR|INSEE|[Nn]uméro\s+de\s+sécurité\s+sociale|[Nn][°º]\s*(?:de\s+)?(?:sécurité\s+sociale|sécu|SS)|[Ss]écurité\s+sociale|[Ss]écu)\s*[:#]?\s*([1-478][ .-]?\d{2}[ .-]?\d{2}[ .-]?(?:\d{2}|2[AB])[ .-]?\d{3}[ .-]?\d{3}(?:[ .-]?\d{2})?)(?![ .-]?\d)/gu,
+        /(?<![\p{L}])(?:NIR|INSEE|[Nn]uméro\s+de\s+sécurité\s+sociale|[Nn][°º]\s*(?:de\s+)?(?:sécurité\s+sociale|sécu|SS)|[Ss]écurité\s+sociale|[Ss]écu)\s*(?:[:#]\s*)?([1-478][ .-]?\d{2}[ .-]?\d{2}[ .-]?(?:\d{2}|2[AB])[ .-]?\d{3}[ .-]?\d{3}(?:[ .-]?\d{2})?)(?![ .-]?\d)/gu,
         { group: 1, validate: nirValid }
       ),
       rule('PHONE', /(?<![\d+][ .-]?)(?<!\w)0[1-9](?:[ .-]?\d{2}){4}(?![ .-]?\d)/g),
       ...POSTCODE_CITY,
-      rule('ID', /(?<![\p{L}])(?:SIRET|SIREN)\s*[:#]?\s*(\d{3} ?\d{3} ?\d{3}(?: ?\d{5})?)(?!\d)/gu, { group: 1 }),
+      rule('ID', /(?<![\p{L}])(?:SIRET|SIREN)\s*(?:[:#]\s*)?(\d{3} ?\d{3} ?\d{3}(?: ?\d{5})?)(?!\d)/gu, { group: 1 }),
     ],
     healthTerms: [
       'arrêt de travail', 'affection longue durée', 'mi-temps thérapeutique', 'accident du travail',
@@ -422,7 +424,7 @@ const PACKS: Record<LocaleId, LocalePack> = {
       // CNSS / CNOPS social security numbers.
       rule(
         'NATIONAL_ID',
-        /\b(?:CNSS|CNOPS)\s*(?:[Nn][°º]|[Nn]o\.?|number|num\.?|#|:)?\s*([A-Z0-9][A-Za-z0-9/.-]*\d[A-Za-z0-9/-]*)/g,
+        /\b(?:CNSS|CNOPS)(?:\s*(?:[Nn][°º]|[Nn]o\.?|number|num\.?|#|:))?\s*([A-Z0-9][A-Za-z0-9/.-]*\d[A-Za-z0-9/-]*)/g,
         { group: 1, validate: (v) => v.length >= 3 }
       ),
       // RIB: 24 digits (bank 3, city 3, account 16, key 2), optional separators.
@@ -457,7 +459,7 @@ const PACKS: Record<LocaleId, LocalePack> = {
       rule('NATIONAL_ID', /(?<!\d)(?<!\d[ -])[2-9]\d{3}([ -])\d{4}\1\d{4}(?![ -]?\d)/g, { validate: aadhaarValid }),
       rule(
         'NATIONAL_ID',
-        /(?<![\p{L}])(?:Aadhaa?r|UIDAI|UID)(?:\s+(?:[Nn]o\.?|[Nn]umber|#))?\s*[:#]?\s*([2-9]\d{3}[ -]?\d{4}[ -]?\d{4})(?!\d)/gu,
+        /(?<![\p{L}])(?:Aadhaa?r|UIDAI|UID)(?:\s+(?:[Nn]o\.?|[Nn]umber|#))?\s*(?:[:#]\s*)?([2-9]\d{3}[ -]?\d{4}[ -]?\d{4})(?!\d)/gu,
         { group: 1, validate: aadhaarValid }
       ),
       // PAN: 5 letters (4th = holder type), 4 digits, 1 letter.

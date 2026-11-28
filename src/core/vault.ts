@@ -10,6 +10,8 @@ export interface Entry {
   real: string;
   fake: string;
   type: EntityType;
+  /** Other layouts of a digit-like value that went out sealed: fake as sent -> real as typed. */
+  forms?: Record<string, string>;
 }
 
 const DIGITISH: EntityType[] = ['PHONE', 'CARD', 'IBAN', 'IP'];
@@ -17,7 +19,10 @@ const DIGITISH: EntityType[] = ['PHONE', 'CARD', 'IBAN', 'IP'];
 const ID_LIKE: EntityType[] = ['NATIONAL_ID', 'ID'];
 const FICTIONAL_ORGS = ['Contoso', 'Fabrikam', 'Northwind Traders', 'Woodgrove Bank', 'Tailspin Toys', 'Litware', 'Adventure Works', 'Wingtip Toys', 'Proseware', 'Lucerne Publishing', 'Alpine Ski House', 'Coho Winery'];
 const ANIMALS = ['Heron', 'Lynx', 'Otter', 'Falcon', 'Ibis', 'Gazelle', 'Fennec', 'Orca', 'Puma', 'Kestrel', 'Bison', 'Marten'];
-const ADDRESSES = ['14 Rue des Orangers, Rabat', '7 Avenue des Palmiers, Casablanca', '22 Elm Street, Springfield', '3 Rue du Moulin, Lyon', '18 Derb Lalla Aicha, Fès'];
+// fallback addresses are drawn from parts (8 x 8 x 98): a short list made two real addresses share one fake
+const STREETS = ['Rue des Orangers', 'Avenue des Palmiers', 'Rue du Moulin', 'Rue de la Gare', 'Avenue des Tilleuls', 'Rue des Lilas', 'Boulevard des Acacias', 'Derb Lalla Aicha'];
+const TOWNS = ['Rabat', 'Casablanca', 'Lyon', 'Fès', 'Nantes', 'Tanger', 'Rennes', 'Agadir'];
+const ORG_TAILS = ['Group', 'Partners', 'Holdings', 'Industries', 'Labs', 'Systems', 'Services', 'Consulting'];
 const TEST_CARDS = ['4111111111111111', '5555555555554444', '4000056655665556', '6011111111111117', '378282246310005', '5105105105105100'];
 
 const rnd = (n: number) => {
@@ -85,8 +90,14 @@ export class Vault {
     const v = new Vault(j?.dateOffsetDays);
     for (const e of j?.entries ?? []) {
       // upgrade sessions saved before realistic secret fakes existed
-      if (e?.type === 'SECRET' && /^REDACTED_SECRET_\d+$/.test(e.fake)) v.add({ ...e, fake: fakeSecret(e.real) });
-      else v.add(e);
+      if (typeof e?.real !== 'string' || typeof e?.fake !== 'string') continue;
+      // layouts: plain strings only, never a prototype key
+      const forms = Object.create(null) as Record<string, string>;
+      if (e.forms && typeof e.forms === 'object')
+        for (const [k, val] of Object.entries(e.forms).slice(0, 16)) if (typeof val === 'string') forms[k] = val;
+      const entry: Entry = { real: e.real, fake: e.fake, type: e.type, ...(Object.keys(forms).length ? { forms } : {}) };
+      if (entry.type === 'SECRET' && /^REDACTED_SECRET_\d+$/.test(entry.fake)) v.add({ ...entry, fake: fakeSecret(entry.real) });
+      else v.add(entry);
     }
     v.cardIdx = j?.cardIdx ?? 0;
     v.secretIdx = j?.secretIdx ?? 0;
@@ -139,6 +150,11 @@ export class Vault {
     }
     // a fake equal to the real value IS a leak: never let one through, whatever the generator did
     if (keyOf(fake, type) === realKey) fake = forceDifferent(DIGITISH.includes(type) || ID_LIKE.includes(type) ? normalizeString(real) : real);
+    // two real values sharing one fake would restore to the wrong one: a small pool ran out, so make it unique
+    for (let n = 2; this.fakes.has(fake.toLowerCase()) || this.collidesWithReal(fake.toLowerCase()); n++) {
+      fake = type === 'ORG' || type === 'POLICY' ? `${pick(FICTIONAL_ORGS)} ${pick(ORG_TAILS)}${n > 40 ? ' ' + n : ''}` : `${fake.replace(/ \d+$/, '')} ${n}`;
+      if (n > 200) break;
+    }
     const entry = { real, fake, type };
     this.add(entry);
     if (type === 'PERSON') this.mapNameParts(real, fake, context);
@@ -190,8 +206,8 @@ export class Vault {
         return card.replace(/(\d{4})(?=\d)/g, `$1${sep}`);
       }
       case 'IBAN': {
-        const compact = real.replace(/\s+/g, '');
-        if (/^\d+$/.test(compact)) return groupLike(real, randDigits(compact.length)); // Moroccan RIB
+        const compact = real.replace(/[^A-Za-z0-9]/g, '');
+        if (/^\d+$/.test(compact)) return groupLike(real, randDigits(compact.length)); // Moroccan RIB, account numbers
         // check digits "00" are never valid, so this can never be a real account
         const body = compact.slice(4).replace(/[0-9]/g, () => String(rnd(10)));
         return groupLike(real, compact.slice(0, 2) + '00' + body);
@@ -292,24 +308,59 @@ export class Vault {
       for (const mm of text.matchAll(re)) {
         const start = mm.index!;
         const end = start + mm[0].length;
-        if (!mm[0] || cuts.some((c) => start < c.end && c.start < end)) continue;
+        if (!mm[0]) continue;
+        const overlapping = cuts.filter((c) => start < c.end && c.start < end);
+        // a longer known value may contain what was detected here ("Baptiste Lemaire" where only
+        // "Lemaire" was found): it replaces those smaller cuts; a partial overlap is left alone
+        if (overlapping.some((c) => c.start < start || c.end > end)) continue;
         const e = this.findByReal(mm[0]);
         // names are only names when capitalised ("Said" the person vs "said" the verb)
         if (!e || (e.type === 'PERSON' && /^[a-z]/.test(mm[0]))) continue;
+        for (const c of overlapping) cuts.splice(cuts.indexOf(c), 1);
         cuts.push({ start, end, entry: e, m: mm[0] });
       }
     }
     cuts.sort((a, b) => a.start - b.start);
+    // first seen in capitals ("GARCIA AND SONS" in a title), then written normally: keep the normal
+    // form as the real one, and give the fake the same initial ("disability" -> "Tendinitis")
+    const flat = (s: string) => s === s.toUpperCase() || s === s.toLowerCase();
+    for (const c of cuts) {
+      const e = c.entry;
+      if (c.m === e.real || c.m.toLowerCase() !== e.real.toLowerCase() || !flat(e.real) || flat(c.m)) continue;
+      e.real = c.m;
+      if (/^\p{Lu}/u.test(c.m) && e.fake === e.fake.toLowerCase()) e.fake = e.fake.charAt(0).toUpperCase() + e.fake.slice(1);
+    }
     let sealed = '';
     let pos = 0;
     for (const c of cuts) {
       if (c.start < pos) continue;
-      sealed += text.slice(pos, c.start) + matchCase(c.m, c.entry.fake);
+      const out = this.formFor(c.entry, c.m);
+      sealed += text.slice(pos, c.start) + out;
       used.set(c.entry.fake, c.entry);
       pos = c.end;
     }
     sealed += text.slice(pos);
     return { sealed, used: [...used.values()] };
+  }
+
+  /**
+   * The fake to send for one occurrence of a known value. The exact real value gets the stored fake;
+   * another case or layout of it ("disability", "DISABILITY", "1234 5678 9012") gets its own variant
+   * of the fake, remembered in `forms`, so restore gives back exactly what the user typed there.
+   */
+  private formFor(e: Entry, occ: string): string {
+    if (occ === e.real) return e.fake;
+    const forms = e.forms;
+    if (forms) for (const f in forms) if (forms[f] === occ) return f;
+    const base = recase(occ, e.real, e.fake, e.type);
+    const title = (s: string) => s.toLowerCase().replace(/(^|[\s'’-])(\p{Ll})/gu, (_, a, b) => a + b.toUpperCase());
+    const lower = base.toLowerCase();
+    const free = [base, title(base), lower.charAt(0).toUpperCase() + lower.slice(1), lower, base.toUpperCase()].find(
+      (f) => f !== e.fake && !(forms && Object.hasOwn(forms, f)),
+    );
+    if (!free || (forms && Object.keys(forms).length >= 16)) return base;
+    (e.forms ??= Object.create(null) as Record<string, string>)[free] = occ;
+    return free;
   }
 
   private findByReal(m: string): Entry | undefined {
@@ -345,7 +396,7 @@ export class Vault {
       if (!m || inLink(mm.index!)) continue;
       let e: Entry | undefined;
       for (const t of types) if ((e = byFake.get(keyOf(m, t)))) break;
-      if (e) plan.push({ start: mm.index!, end: mm.index! + m.length, real: e.real });
+      if (e) plan.push({ start: mm.index!, end: mm.index! + m.length, real: (e.forms && Object.hasOwn(e.forms, m) ? e.forms[m] : null) ?? recase(m, e.fake, e.real) });
     }
     return plan;
   }
@@ -463,9 +514,24 @@ export function fakeSecret(real: string): string {
   return prefix + scramble(real.slice(prefix.length), !prefix);
 }
 
-function matchCase(src: string, fake: string) {
-  if (src.length > 2 && src === src.toUpperCase() && /[A-Z]/.test(src)) return fake.toUpperCase();
-  return fake;
+/**
+ * `occ` is an occurrence of `from` (same value, maybe other case); write `to` in that case. Seal maps
+ * real -> fake, restore maps fake -> real, so "Disability ... a disability" seals to "Tendinitis ...
+ * a tendinitis" and restores to exactly what the user wrote. An exact occurrence keeps `to` as stored.
+ */
+export function recase(occ: string, from: string, to: string, type?: EntityType): string {
+  // digit-like values keep the layout of the occurrence: "1234 5678 9012" where the vault first saw
+  // "1234-5678-9012" seals to a fake spaced the same way, and restores to the spaces the user typed
+  if (type && (DIGITISH.includes(type) || ID_LIKE.includes(type)) && occ !== from) {
+    const slots = occ.match(/[A-Za-z0-9]/g)?.length ?? 0;
+    const chars = to.replace(/[^A-Za-z0-9]/g, '');
+    if (slots === chars.length && slots === from.replace(/[^A-Za-z0-9]/g, '').length) return groupLike(occ, chars);
+  }
+  if (occ === from || !/\p{L}/u.test(occ)) return to;
+  if (occ.length > 2 && occ === occ.toUpperCase()) return to.toUpperCase();
+  if (occ === occ.toLowerCase()) return to.toLowerCase();
+  if (/^\p{Lu}/u.test(occ) && /^\p{Ll}/u.test(from)) return to.charAt(0).toUpperCase() + to.slice(1);
+  return to;
 }
 
 function groupLike(original: string, compactNew: string): string {
@@ -527,7 +593,7 @@ export function fakeAddress(real: string): string {
   // English order: "1842 Maple Avenue, Apt 3B", "221B Baker Street"
   m = t.match(STREET_TYPE);
   if (m) return `${digitsLike(m[1])} ${pick(EN_STREET_NAMES.filter((x) => x !== m![2]))} ${m[3]}${digitsLike(m[4])}`;
-  return pick(ADDRESSES);
+  return `${1 + rnd(98)} ${pick(STREETS)}, ${pick(TOWNS)}`;
 }
 
 // ---------- reference numbers, amounts, health terms ----------

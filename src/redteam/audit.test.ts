@@ -36,6 +36,16 @@ describe('A. ReDoS: full pipeline, every pack, amounts on', () => {
     months: '12 March '.repeat(30_000),
     plus: '+1 '.repeat(60_000),
     ukPost: 'LS6 '.repeat(50_000),
+    // "label <spaces> [:#]? <spaces> value": two runs of \s* around an optional colon were quadratic
+    zipSpaces: 'ZIP' + ' '.repeat(100_000) + 'x',
+    ssnSpaces: 'SSN' + ' '.repeat(100_000) + 'x',
+    postcodeSpaces: 'Postcode' + ' '.repeat(100_000) + 'x',
+    nhsSpaces: 'NHS' + ' '.repeat(100_000) + 'x',
+    phoneLabelSpaces: 'Phone' + ' '.repeat(100_000) + 'x',
+    invoiceSpaces: 'Invoice' + ' '.repeat(100_000) + 'x',
+    vatSpaces: 'VAT' + ' '.repeat(100_000) + 'x',
+    numeroSpaces: 'dossier' + ' '.repeat(100_000) + 'x',
+    inWordDigits: ('ab' + '1'.repeat(30) + 'cd ').repeat(10_000),
   };
   for (const [k, t] of Object.entries(bombs))
     it(k, () => {

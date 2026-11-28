@@ -26,6 +26,45 @@ export function mergeSpans(spans: Span[]): Span[] {
   return kept.sort((a, b) => a.start - b.start);
 }
 
+const WORD_CH = /[\p{L}\p{N}]/u;
+const MAX_WIDEN = 40;
+const DIGIT_TYPES: EntityType[] = ['PHONE', 'CARD', 'DATE', 'IP', 'NATIONAL_ID'];
+
+/**
+ * A value cut out of the middle of a word ("Cathy" in "CathyGamer99", "0000000001" in the ISIN
+ * "FR0000000001", "55@aol.com" in "assiéné55@aol.com") is widened to the whole word. Otherwise the
+ * rest of the word leaks next to the fake, and restore (which only matches whole words) cannot
+ * put the real value back. A digit value that swallows letters is a reference, not a phone/card.
+ */
+export function widenToWords(text: string, spans: Span[]): Span[] {
+  let changed = false;
+  const out = spans.map((s) => {
+    if (s.source === 'manual') return s;
+    let a = s.start;
+    let b = s.end;
+    // an unbalanced bracket is punctuation around the value, not part of it: "(06734 009985" sealed
+    // with a bracket-less fake would drop the user's "("
+    if (text[a] === '(' && !s.value.includes(')')) a++;
+    if (text[b - 1] === ')' && !s.value.includes('(')) b--;
+    // "+" right after a letter or digit joins fields ("BGM+220+5321…"), it is not a country prefix
+    if (text[a] === '+' && a > 0 && WORD_CH.test(text[a - 1])) a++;
+    const trimmed = a !== s.start || b !== s.end;
+    if (trimmed) s = { ...s, start: a, end: b, value: text.slice(a, b) };
+    while (a > 0 && s.start - a < MAX_WIDEN && WORD_CH.test(text[a - 1])) a--;
+    while (b < text.length && b - s.end < MAX_WIDEN && WORD_CH.test(text[b])) b++;
+    if (trimmed) changed = true;
+    if (a === s.start && b === s.end) return s;
+    if ((a > 0 && WORD_CH.test(text[a - 1])) || (b < text.length && WORD_CH.test(text[b]))) return s; // a run too long to be one value
+    changed = true;
+    const left = text.slice(a, s.start);
+    const right = text.slice(s.end, b);
+    const phoneExt = s.type === 'PHONE' && !left && /^x\d{1,6}$/i.test(right); // "280.900.0632x9032"
+    const type = DIGIT_TYPES.includes(s.type) && /\p{L}/u.test(left + right) && !phoneExt ? 'ID' : s.type;
+    return { ...s, start: a, end: b, type, value: text.slice(a, b) };
+  });
+  return changed ? mergeSpans(out) : spans;
+}
+
 export interface DetectOptions {
   useNano: boolean;
   policy: PolicyPack | null;
@@ -39,7 +78,7 @@ export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): 
     .filter((m) => m.end > m.start)
     .map((m) => ({ start: m.start, end: m.end, type: m.type ?? 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
   const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text, localeOptions(opts.policy)), ...detectNames(text)];
-  return filterIgnored(mergeSpans(all), opts.ignored);
+  return filterIgnored(widenToWords(text, mergeSpans(all)), opts.ignored);
 }
 
 export async function detect(text: string, opts: DetectOptions): Promise<{ spans: Span[]; tier: DetectionTier }> {
@@ -47,7 +86,7 @@ export async function detect(text: string, opts: DetectOptions): Promise<{ spans
   if (!opts.useNano) return { spans: base, tier: 'rules' };
   const nano = await detectNano(text);
   if (nano === null) return { spans: base, tier: 'rules' };
-  return { spans: filterIgnored(mergeSpans([...base, ...nano]), opts.ignored), tier: 'rules+nano' };
+  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...nano])), opts.ignored), tier: 'rules+nano' };
 }
 
 function filterIgnored(spans: Span[], ignored?: string[]) {
