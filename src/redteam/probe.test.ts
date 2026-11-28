@@ -61,6 +61,52 @@ describe('red-team: restore and answer', () => {
   });
 });
 
+describe('realistic secret fakes', () => {
+  const shape = (s: string) => s.replace(/[A-Z]/g, 'A').replace(/[a-z]/g, 'a').replace(/\d/g, '9');
+  const CASES: [string, RegExp][] = [
+    ['sk-proj-9fKx2LmQ7vR4tY8wZ1aB3cD5', /^sk-proj-[A-Za-z0-9]{24}$/],
+    ['sk_live_51HxYzAbCdEfGhIjKlMnOpQrSt', /^sk_live_[A-Za-z0-9]{26}$/],
+    ['AKIAIOSFODNN7EXAMPLE', /^AKIA[A-Z0-9]{16}$/],
+    ['ghp_aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5', /^ghp_[A-Za-z0-9]{36}$/],
+    ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefghijklmnop', /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/],
+  ];
+  for (const [real, re] of CASES)
+    it(`keeps the format of ${real.slice(0, 12)}…`, () => {
+      const v = new Vault(1);
+      const fake = v.fakeFor(real, 'SECRET', real).fake;
+      expect(fake).toMatch(re);
+      expect(fake).not.toBe(real);
+      expect(fake.length).toBe(real.length);
+      expect(fake).not.toContain('REDACTED');
+    });
+
+  it('old saved sessions are upgraded to realistic fakes on load', () => {
+    const v = Vault.fromJSON({ entries: [{ real: 'Rabat2024!', fake: 'REDACTED_SECRET_3', type: 'SECRET' }] });
+    const fake = [...v.entries.values()][0].fake;
+    expect(fake).not.toContain('REDACTED');
+    expect(fake).toHaveLength('Rabat2024!'.length);
+  });
+
+  it('passwords keep their length and character shape', () => {
+    const fake = new Vault(1).fakeFor('Rabat2024!', 'SECRET', 'x').fake;
+    expect(fake).not.toBe('Rabat2024!');
+    expect(shape(fake).replace(/[^Aa9]/g, '!')).toBe(shape('Rabat2024!').replace(/[^Aa9]/g, '!'));
+  });
+
+  it('full round trip: sealed, gate passes, AI repeats the fake, restored, no false alarm', async () => {
+    const s = new AirlockSession(cloud, false);
+    const input = 'Config: DB_PASSWORD: Rabat2024!\nOPENAI_KEY=sk-proj-9fKx2LmQ7vR4tY8wZ1aB3cD5';
+    const p = await s.prepare(input, { useNano: false, policy: DEMO_POLICY });
+    expect(p.gate.passed).toBe(true);
+    expect(p.sealed).not.toContain('Rabat2024!');
+    expect(p.sealed).not.toContain('9fKx2LmQ7vR4');
+    expect(p.sealed).not.toContain('REDACTED');
+    const echoed = `Check that ${p.sealed.match(/sk-proj-\S+/)![0]} is valid.`;
+    expect(s.vault.restore(echoed).text).toBe('Check that sk-proj-9fKx2LmQ7vR4tY8wZ1aB3cD5 is valid.');
+    expect(checkAnswer(echoed, p.sealed, []).filter((f) => f.kind === 'secret')).toEqual([]);
+  });
+});
+
 describe('red-team: gate', () => {
   it('a secret that happens to be a substring of a fake still blocks', async () => {
     const v = new Vault(10);

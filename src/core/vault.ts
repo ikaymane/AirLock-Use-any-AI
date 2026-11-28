@@ -71,7 +71,11 @@ export class Vault {
   }
   static fromJSON(j: any): Vault {
     const v = new Vault(j?.dateOffsetDays);
-    for (const e of j?.entries ?? []) v.add(e);
+    for (const e of j?.entries ?? []) {
+      // upgrade sessions saved before realistic secret fakes existed
+      if (e?.type === 'SECRET' && /^REDACTED_SECRET_\d+$/.test(e.fake)) v.add({ ...e, fake: fakeSecret(e.real) });
+      else v.add(e);
+    }
     v.cardIdx = j?.cardIdx ?? 0;
     v.secretIdx = j?.secretIdx ?? 0;
     return v;
@@ -179,7 +183,9 @@ export class Vault {
         if (real.includes(':')) return `2001:db8::${(rnd(0xffff) + 1).toString(16)}:${(rnd(0xffff) + 1).toString(16)}`; // RFC 3849 documentation range
         return `${pick(['192.0.2', '198.51.100', '203.0.113'])}.${1 + rnd(254)}`; // TEST-NET, reserved
       case 'SECRET':
-        return `REDACTED_SECRET_${++this.secretIdx}`;
+        // a fake in the SAME format as the real one: the model treats it as a real key/password
+        // instead of commenting on "masked placeholders", and the answer reads naturally after restore
+        return fakeSecret(real);
       case 'DATE':
         return shiftDate(real, this.dateOffsetDays) ?? real;
       case 'ORG':
@@ -306,6 +312,41 @@ export class Vault {
     }
     return { text, restored, unrestored: [...new Set(unrestored)] };
   }
+}
+
+// ---------- format-preserving secret fakes ----------
+const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const LOWER = 'abcdefghijklmnopqrstuvwxyz';
+const SYMBOLS = '!@#$%&*?';
+/** Vendor prefixes kept as-is so the fake is recognisably "a Stripe key", "an AWS key id"... */
+const SECRET_PREFIX =
+  /^(?:sk-(?:proj-|ant-(?:api\d\d-)?|svcacct-)?|[rs]k_(?:live|test)_|AIza|ya29\.|GOCSPX-|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|xapp-|SG\.|npm_|hf_|r8_|eyJ)/;
+
+/** Replace every letter/digit with a random one of the same kind; optionally symbols too. */
+function scramble(s: string, symbols = false): string {
+  return s.replace(/[A-Za-z0-9]|[!@#$%&*?]/g, (c) => {
+    if (/[A-Z]/.test(c)) return UPPER[rnd(26)];
+    if (/[a-z]/.test(c)) return LOWER[rnd(26)];
+    if (/\d/.test(c)) return String(rnd(10));
+    return symbols ? SYMBOLS[rnd(SYMBOLS.length)] : c;
+  });
+}
+
+export function fakeSecret(real: string): string {
+  // private key block: keep the armour, randomise the body
+  const pem = real.match(/^(-----BEGIN [A-Z ]+-----)([\s\S]*?)(-----END [A-Z ]+-----)$/);
+  if (pem) return pem[1] + scramble(pem[2]) + pem[3];
+  // links (webhooks, signed URLs): keep scheme, host and parameter names; randomise ids and values
+  const url = real.match(/^([a-z][a-z0-9+.-]*:\/\/[^/\s?#]+)(.*)$/i);
+  if (url) return url[1] + url[2].replace(/[A-Za-z0-9_-]{6,}/g, (seg) => scramble(seg));
+  // hex tokens stay hex
+  if (/^[0-9a-f]{12,}$/i.test(real)) {
+    const hex = real === real.toUpperCase() ? '0123456789ABCDEF' : '0123456789abcdef';
+    return real.replace(/./g, () => hex[rnd(16)]);
+  }
+  const prefix = real.match(SECRET_PREFIX)?.[0] ?? '';
+  // known token formats: keep the prefix and separators; passwords: also vary the symbols
+  return prefix + scramble(real.slice(prefix.length), !prefix);
 }
 
 function matchCase(src: string, fake: string) {

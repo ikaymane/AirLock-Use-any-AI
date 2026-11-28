@@ -60,7 +60,7 @@ const DEMO: Seg[] = [
   { t: '. Late 6 times on ' },
   { t: 'Project Falcon', fake: 'Project Fennec', kind: 'policy' },
   { t: '. DB key ' },
-  { t: 'sk-proj-9fKx2LmQ7', fake: 'REDACTED_SECRET_1', kind: 'secrets' },
+  { t: 'sk-proj-9fKx2LmQ7', fake: 'sk-proj-T4wQ8nRb3', kind: 'secrets' },
   { t: '.' },
 ];
 const TOTAL = DEMO.reduce((n, s) => n + s.t.length, 0);

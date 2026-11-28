@@ -21,7 +21,8 @@ export function checkAnswer(answer: string, sealedSent: string, unrestored: stri
     const m = answer.match(re);
     if (m) flags.push({ kind: 'instruction', text: m[0], detail: 'Risky instruction in the answer.' });
   }
-  for (const s of detectRules(answer).filter((s) => s.type === 'SECRET' && !s.value.startsWith('REDACTED_SECRET')))
+  // a credential the AI merely repeats from what we sent is our own fake, not a new secret
+  for (const s of detectRules(answer).filter((s) => s.type === 'SECRET' && !s.value.startsWith('REDACTED_SECRET') && !sealedSent.includes(s.value)))
     flags.push({ kind: 'secret', text: s.value.slice(0, 12) + '…', detail: 'Answer contains something that looks like a credential.' });
   // ASCII smuggling: instructions hidden in Unicode Tags / zero-width characters are invisible
   // to the reader but readable by the next model or agent that ingests this answer
