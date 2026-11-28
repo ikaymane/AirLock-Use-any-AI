@@ -539,3 +539,15 @@
   .cl *, .cl, .cl-swap { animation: none !important; transition: none !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* image attachments: redacted preview, what happens to it, and the switch between the two ways */
+.cl-img { align-items: center; padding: 5px 6px 5px 5px; max-width: 100%; }
+.cl-img-thumb { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; flex: none; border: 1px solid var(--c-line); background: var(--c-inset); }
+.cl-img-wait { display: grid; place-items: center; color: var(--c-muted); }
+.cl-img-meta { display: grid; gap: 2px; min-width: 0; }
+.cl-img .cl-file-size { font-family: inherit; font-size: 11.5px; color: var(--c-muted); white-space: normal; }
+.cl-file-size.bad { color: var(--c-bad); }
+.cl-mode { justify-self: start; border: 0; background: none; padding: 0; color: var(--c-accent-ink); font: inherit; font-size: 11.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.cl-mode:hover { color: var(--c-accent); }
+.cl-sealed-imgs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; }
+.cl-sealed-imgs img { max-width: 220px; max-height: 220px; border-radius: 4px; border: 1px solid var(--c-line); }

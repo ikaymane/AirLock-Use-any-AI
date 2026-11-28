@@ -35,8 +35,26 @@ interface Props {
   onEdit(): void;
   /** Files attached to the next message (read on this device; only their sealed text is sent). */
   files: { id: string; name: string; size: number }[];
+  /** Images being read / ready: a painted-over copy, or text only. */
+  images: ComposerImage[];
+  onToggleImageMode(id: string): void;
   onAttach(files: File[]): void;
   onRemoveFile(id: string): void;
+}
+
+export interface ComposerImage {
+  id: string;
+  name: string;
+  status: 'reading' | 'ready' | 'error';
+  step?: string;
+  error?: string;
+  mode: 'image' | 'text';
+  thumb?: string;
+  covered: number;
+  leftover: number;
+  canImage: boolean;
+  canText: boolean;
+  nano: boolean;
 }
 
 const kb = (n: number) => (n < 1024 ? `${n} B` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -57,7 +75,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
 
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const canSend = (!!p.value.trim() || p.files.length > 0) && !p.streaming && !p.preparing && !p.disabledReason;
+  const reading = p.images.some((i) => i.status === 'reading');
+  const canSend = (!!p.value.trim() || p.files.length > 0 || p.images.some((i) => i.status === 'ready')) && !reading && !p.streaming && !p.preparing && !p.disabledReason;
   const take = (list: FileList | null | undefined) => {
     const files = [...(list ?? [])];
     if (files.length) p.onAttach(files);
@@ -120,6 +139,37 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           take(e.dataTransfer.files);
         }}
       >
+        {p.images.length > 0 && (
+          <ul className="cl-files" aria-label="Attached images">
+            {p.images.map((im) => (
+              <li key={im.id} className={`cl-file cl-img ${im.status}`} aria-busy={im.status === 'reading'}>
+                {im.thumb ? <img src={im.thumb} alt="" className="cl-img-thumb" /> : <span className="cl-img-thumb cl-img-wait">{im.status === 'reading' && <span className="cl-spin" />}</span>}
+                <span className="cl-img-meta">
+                  <span className="cl-file-name">{im.name}</span>
+                  <span className={`cl-file-size ${im.status === 'error' || im.leftover ? 'bad' : ''}`}>
+                    {im.status === 'reading'
+                      ? `${im.step ?? 'Reading'}…`
+                      : im.status === 'error'
+                        ? im.error
+                        : im.mode === 'image'
+                          ? im.leftover
+                            ? `${im.leftover} still legible: blocked`
+                            : `Redacted copy · ${im.covered} covered`
+                          : `Text only · image stays here${im.nano ? ' · read by Nano' : ''}`}
+                  </span>
+                  {im.status === 'ready' && im.canImage && im.canText && (
+                    <button type="button" className="cl-mode" onClick={() => p.onToggleImageMode(im.id)}>
+                      {im.mode === 'image' ? 'Send text only' : 'Send redacted copy'}
+                    </button>
+                  )}
+                </span>
+                <button type="button" className="cl-file-x" aria-label={`Remove ${im.name}`} onClick={() => p.onRemoveFile(im.id)}>
+                  <Close width={13} height={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {p.files.length > 0 && (
           <ul className="cl-files" aria-label="Attached files">
             {p.files.map((f) => (
@@ -171,8 +221,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
             <button
               type="button"
               className="cl-icon-btn cl-attach"
-              aria-label="Attach a text file"
-              title="Attach a file (.txt, .csv, .md, .json, .eml…). It is read and protected on this device."
+              aria-label="Attach a file or image"
+              title="Attach a text file or an image. It is read and protected on this device."
               disabled={!!p.disabledReason || p.streaming}
               onClick={() => picker.current?.click()}
             >
@@ -182,7 +232,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               ref={picker}
               type="file"
               multiple
-              accept={ATTACH_ACCEPT}
+              accept={`${ATTACH_ACCEPT},image/png,image/jpeg,image/webp,image/gif,image/bmp`}
               hidden
               onChange={(e) => {
                 take(e.target.files);

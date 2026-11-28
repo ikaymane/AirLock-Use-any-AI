@@ -7,8 +7,10 @@ import { AirlockSession, type CloudPort } from '../../core/pipeline';
 import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
 import { detectSync } from '../../core/detect';
 import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
-import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../../ai/models';
-import { nanoStatus, type NanoStatus } from '../../ai/availability';
+import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage } from '../../ai/models';
+import { nanoImageStatus, nanoStatus, type NanoStatus } from '../../ai/availability';
+import { redactImage } from '../../core/image';
+import { imageProblem, isImage, outboundImages, withImageText, type ImageAttachment } from './images';
 import type { EntityType, Prepared } from '../../types';
 import { loadPolicy } from '../policyStore';
 import { friendlyCloudError } from '../cloudErrors';
@@ -58,6 +60,8 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [images, setImages] = useState<ImageAttachment[]>([]);
+  const [nanoImages, setNanoImages] = useState(false);
   const [stop, setStop] = useState<StopState | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [streaming, setStreaming] = useState(false);
@@ -118,7 +122,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const openedAt = useRef(Date.now());
 
   const sessions = useRef(new Map<string, AirlockSession>());
-  const pending = useRef<{ p: Prepared; text: string; files: Attachment[]; s: AirlockSession; id: string } | null>(null);
+  const pending = useRef<{ p: Prepared; text: string; files: Attachment[]; images: ImageAttachment[]; s: AirlockSession; id: string } | null>(null);
   /** A chat whose first message has not been sent yet: not in the list, shredded if abandoned. */
   const draftId = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -145,6 +149,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   useEffect(() => {
     store.ready.then(syncChats);
     nanoStatus().then(setNano);
+    nanoImageStatus().then((st) => setNanoImages(st === 'available'));
     const on = () => setOnline(true);
     const off = () => setOnline(false);
     addEventListener('online', on);
@@ -179,6 +184,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     pending.current = null;
     setDraft('');
     setFiles([]);
+    setImages([]);
     setSideOpen(false);
     setTimeout(() => composer.current?.focus(), 0);
   }, []);
@@ -194,7 +200,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setTurns(turnsOf(s));
     setStop(null);
     pending.current = null;
-    if (!keepDraft) (setDraft(''), setFiles([]));
+    if (!keepDraft) (setDraft(''), setFiles([]), setImages([]));
     setSideOpen(false);
     setAtBottom(true);
     setTimeout(() => composer.current?.focus(), 0);
@@ -227,18 +233,53 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
 
   // ---------- live shield counter (rules only, debounced) ----------
   useEffect(() => {
-    const text = composePrompt(draft, files);
+    const text = withImageText(composePrompt(draft, files), images);
+    const painted = images.reduce((n, i) => n + (i.mode === 'image' ? (i.red?.covered ?? 0) : 0), 0);
     const t = window.setTimeout(() => {
-      setLiveCount(text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }).length : 0);
-    }, files.length ? 300 : 150);
+      setLiveCount(painted + (text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }).length : 0));
+    }, files.length || images.length ? 300 : 150);
     return () => window.clearTimeout(t);
-  }, [draft, files, policy, store]);
+  }, [draft, files, images, policy, store]);
 
   // ---------- attachments: read on this device, never uploaded as files ----------
+  const patchImage = (id: string, patch: Partial<ImageAttachment>) => setImages((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+
+  /** Read one image on this device: OCR + paint over + re-check, and Gemini Nano's reading when it takes images. */
+  const processImage = async (img: ImageAttachment) => {
+    let red: ImageAttachment['red'];
+    let nanoText: string | undefined;
+    let ocrError = '';
+    try {
+      red = await redactImage(img.file, { policy, ignored: store.ignore, manual: (t) => learnedSpans(t, store.protect), onStep: (step) => patchImage(img.id, { step }) });
+    } catch (e) {
+      ocrError = (e as Error).message;
+    }
+    if (nanoImages) {
+      patchImage(img.id, { step: 'Gemini Nano is reading it on this device' });
+      nanoText = await localReadImage(img.file).catch(() => undefined);
+    }
+    if (!red && !nanoText) return patchImage(img.id, { status: 'error', step: undefined, error: `Could not read this image on the device${ocrError ? ` (${ocrError})` : ''}. Nothing was sent.` });
+    // the image never leaves when Nano could read it; otherwise the painted-over copy is the default
+    patchImage(img.id, { status: 'ready', step: undefined, red, nanoText, mode: nanoText || !red ? 'text' : 'image' });
+  };
+
   const attach = async (list: File[]) => {
     let current = files;
     const refused: string[] = [];
+    let imgCount = images.length;
     for (const f of list) {
+      if (isImage(f)) {
+        const problem = imageProblem(f, imgCount);
+        if (problem) {
+          refused.push(`${f.name}: ${problem}`);
+          continue;
+        }
+        imgCount++;
+        const img: ImageAttachment = { id: crypto.randomUUID(), name: f.name, size: f.size, file: f, status: 'reading', step: 'Opening', mode: 'image' };
+        setImages((xs) => [...xs, img]);
+        void processImage(img);
+        continue;
+      }
       const r = await readAttachment(f, current);
       if (r.ok) current = [...current, r.file];
       else refused.push(`${r.name}: ${r.reason}`);
@@ -260,7 +301,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   };
 
   // ---------- send ----------
-  const commit = async (s: AirlockSession, id: string, p: Prepared, text: string, attached: Attachment[] = []) => {
+  const commit = async (s: AirlockSession, id: string, p: Prepared, text: string, attached: Attachment[] = [], imgs: ImageAttachment[] = []) => {
     const fakes = p.spans.flatMap((sp) => {
       const e = s.vault.lookup(sp.value, sp.type);
       return e ? [{ text: e.fake, type: sp.type }] : [];
@@ -269,9 +310,12 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
       id: crypto.randomUUID(),
       user: text,
       ...(attached.length ? { files: attached.map((f) => ({ name: f.name, size: f.size, ext: f.ext })) } : {}),
+      ...(imgs.length
+        ? { images: imgs.map((i) => ({ name: i.name, mode: i.mode, thumb: i.mode === 'image' ? i.red?.thumb : undefined, covered: i.red?.covered ?? 0, reader: i.nanoText ? ('nano' as const) : ('ocr' as const) })) }
+        : {}),
       sealed: p.sealed,
       fakes,
-      protectedCount: p.spans.length,
+      protectedCount: p.spans.length + imgs.reduce((n, i) => n + (i.mode === 'image' ? (i.red?.covered ?? 0) : 0), 0),
       tier: p.tier,
       status: 'thinking',
       time: Date.now(),
@@ -294,12 +338,13 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     show();
     setDraft('');
     setFiles([]);
+    setImages([]);
     setStop(null);
     pending.current = null;
     setPreparing(false);
     setStreaming(true);
     setAtBottom(true);
-    store.touch(id, text || attached[0]?.name || 'File');
+    store.touch(id, text || attached[0]?.name || imgs[0]?.name || 'File');
     syncChats();
     const ac = new AbortController();
     abortRef.current = ac;
@@ -323,9 +368,10 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const send = async (textArg?: string) => {
     const text = (textArg ?? draft).trim();
     const attached = files;
-    if ((!text && !attached.length) || streaming || preparing) return;
-    // the files become part of the message: detected, sealed and gated with it
-    const prompt = composePrompt(text, attached);
+    const imgs = images;
+    if ((!text && !attached.length && !imgs.length) || streaming || preparing || imgs.some((i) => i.status === 'reading')) return;
+    // files and text-only images become part of the message: detected, sealed and gated with it
+    const prompt = withImageText(composePrompt(text, attached), imgs);
     setPreparing(true);
     try {
       let id = activeId;
@@ -337,10 +383,10 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         await s.ready;
       }
       s.ignored = [...store.ignore];
-      const p = await s.prepare(prompt, { useNano, policy }, learnedSpans(prompt, store.protect));
+      const p = await s.prepare(prompt, { useNano, policy }, learnedSpans(prompt, store.protect), await outboundImages(imgs.filter((i) => i.status === 'ready')));
       if (!p.gate.passed || p.gate.suggestions.length) {
         // the rare moment protection needs a decision: keep the draft, ask in one line
-        pending.current = { p, text, files: attached, s, id };
+        pending.current = { p, text, files: attached, images: imgs, s, id };
         setDraft(text);
         setStop(
           !p.gate.passed
@@ -350,7 +396,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         setPreparing(false);
         return;
       }
-      await commit(s, id, p, text, attached);
+      await commit(s, id, p, text, attached, imgs);
     } catch (e) {
       showToast(friendlyCloudError((e as Error).message));
     } finally {
@@ -365,6 +411,13 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     for (const it of st.items) store.learnProtect({ text: it.text, type: it.type });
     setStop(null);
     pending.current = null;
+    // images sent as images are painted again with what was just learned, before anything leaves
+    const toRepaint = images.filter((i) => i.mode === 'image' && i.status === 'ready');
+    if (toRepaint.length) {
+      setImages((xs) => xs.map((x) => (toRepaint.some((r) => r.id === x.id) ? { ...x, status: 'reading', step: 'Painting over again' } : x)));
+      await Promise.all(toRepaint.map((i) => processImage(i)));
+      return; // the user sends again once the new copies are ready
+    }
     await send(pend.text);
   };
 
@@ -373,14 +426,14 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     const pend = pending.current;
     if (!st || st.hard || !pend) return;
     for (const it of st.items) store.learnIgnore(it.text);
-    await commit(pend.s, pend.id, pend.p, pend.text, pend.files);
+    await commit(pend.s, pend.id, pend.p, pend.text, pend.files, pend.images);
   };
 
   const retry = (t: ChatTurn) => {
     // file contents are not kept after sending (only their sealed form is): ask for them again
-    if (t.files?.length) {
+    if (t.files?.length || t.images?.length) {
       setDraft(t.user);
-      showToast(`Attach ${t.files.length === 1 ? t.files[0].name : 'the files'} again, then send.`);
+      showToast('Attach the files or images again, then send.');
       composer.current?.focus();
       return;
     }
@@ -588,9 +641,28 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           onSendAsIs={() => void sendAsIs()}
           onEdit={() => (setStop(null), (pending.current = null), composer.current?.focus())}
           files={files}
+          images={images.map((i) => ({
+            id: i.id,
+            name: i.name,
+            status: i.status,
+            step: i.step,
+            error: i.error,
+            mode: i.mode,
+            thumb: i.red?.thumb,
+            covered: i.red?.covered ?? 0,
+            leftover: i.red?.leftover.length ?? 0,
+            canImage: !!i.red,
+            canText: !!(i.red || i.nanoText),
+            nano: !!i.nanoText,
+          }))}
+          onToggleImageMode={(iid) => {
+            setImages((xs) => xs.map((x) => (x.id === iid ? { ...x, mode: x.mode === 'image' ? 'text' : 'image' } : x)));
+            if (stop) (setStop(null), (pending.current = null));
+          }}
           onAttach={(list) => void attach(list)}
           onRemoveFile={(fid) => {
             setFiles((fs) => fs.filter((f) => f.id !== fid));
+            setImages((xs) => xs.filter((x) => x.id !== fid));
             if (stop) (setStop(null), (pending.current = null));
           }}
         />

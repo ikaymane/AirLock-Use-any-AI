@@ -2,7 +2,7 @@
 //   INSPECT (device) -> SEAL (device) -> GATE (device) -> [user reviews] -> PASS (cloud, sealed only)
 //   -> RESTORE (device) -> CHECK (device) -> RECEIPT (device)
 import type { Content } from 'firebase/ai';
-import type { AnswerFlag, EntityType, Prepared, Receipt, RouterEvent } from '../types';
+import type { AnswerFlag, EntityType, OutboundImage, Prepared, Receipt, RouterEvent } from '../types';
 import { detect, type PolicyPack } from './detect';
 import { Vault } from './vault';
 import { runGate } from './gate';
@@ -11,12 +11,14 @@ import { sealReceipt, sha256 } from './receipt';
 import { destroyKey, getSigner, openJSON, sealJSON } from './secureStore';
 import { stripInvisible } from './detect/normalize';
 
+export type SealedImage = OutboundImage;
+
 export interface CloudPort {
   configured(): boolean;
   model: string;
-  chat(history: Content[], sealed: string): Promise<{ text: string; source: string }>;
+  chat(history: Content[], sealed: string, images?: SealedImage[]): Promise<{ text: string; source: string }>;
   /** Optional streaming variant (sealed text only). `onText` receives the whole sealed answer so far. */
-  stream?(history: Content[], sealed: string, onText: (sealedSoFar: string) => void, signal?: AbortSignal): Promise<{ text: string; source: string }>;
+  stream?(history: Content[], sealed: string, onText: (sealedSoFar: string) => void, signal?: AbortSignal, images?: SealedImage[]): Promise<{ text: string; source: string }>;
 }
 
 export interface SessionOptions {
@@ -41,6 +43,9 @@ const STORE = 'airlock.session.v2'; // encrypted (see secureStore.ts)
 const LEGACY_STORE = 'airlock.session.v1'; // plaintext, migrated then deleted
 /** Idle sessions are crypto-shredded: real values don't outlive the work they were for. */
 export const IDLE_TTL_MS = 8 * 60 * 60 * 1000;
+
+/** Exactly what left: the sealed text, plus the hash of each image's bytes. */
+const outbound = (p: Prepared) => p.sealed + (p.images ?? []).map((i, k) => `\n[image-${k + 1}: ${i.mime}, sha256 ${i.sha256}]`).join('');
 
 export class AirlockSession {
   vault = new Vault();
@@ -67,7 +72,7 @@ export class AirlockSession {
   }
 
   // ---------- local half: nothing leaves the device ----------
-  async prepare(input: string, settings: Settings, manual: { start: number; end: number; type?: EntityType }[] = []): Promise<Prepared> {
+  async prepare(input: string, settings: Settings, manual: { start: number; end: number; type?: EntityType }[] = [], images: OutboundImage[] = []): Promise<Prepared> {
     const events: RouterEvent[] = [];
     let t = performance.now();
     const { spans, tier } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored });
@@ -89,6 +94,19 @@ export class AirlockSession {
 
     t = performance.now();
     const gate = await runGate(sealed, this.vault, { ...settings, ignored: this.ignored });
+    // the image gate ran when each image was redacted (re-read of the painted copy): it joins this one
+    if (images.length) {
+      const left = images.flatMap((i) => i.leftover);
+      gate.checks.push({
+        name: 'Images re-read clean',
+        passed: left.length === 0,
+        detail: left.length ? `Still legible on a redacted image: ${left.length} item(s)` : `${images.length} redacted image(s) re-read on device: nothing sensitive legible`,
+      });
+      if (left.length) {
+        gate.passed = false;
+        gate.hits = [...(gate.hits ?? []), ...left.map((l) => ({ value: l.text, type: l.type }))];
+      }
+    }
     events.push({
       step: 'gate',
       where: 'device',
@@ -96,7 +114,7 @@ export class AirlockSession {
       reason: gate.passed ? 'Double lock passed: no real value, rules re-scan clean' : 'BLOCKED: something sensitive would leave. Fix before sending.',
     });
     this.save();
-    return { input, spans, sealed, tier, gate, events };
+    return { input, spans, sealed, tier, gate, events, ...(images.length ? { images } : {}) };
   }
 
   // ---------- cloud half: only sealed text, only after the gate ----------
@@ -128,8 +146,8 @@ export class AirlockSession {
     try {
       ({ text: answerSealed, source } =
         this.cloud.stream && opts.onText
-          ? await this.cloud.stream(this.history, p.sealed, (soFar) => opts.onText!(stripInvisible((streamed = soFar))), opts.signal)
-          : await this.cloud.chat(this.history, p.sealed));
+          ? await this.cloud.stream(this.history, p.sealed, (soFar) => opts.onText!(stripInvisible((streamed = soFar))), opts.signal, p.images)
+          : await this.cloud.chat(this.history, p.sealed, p.images));
       if (opts.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
     } catch (e) {
       // The sealed prompt already left the device: the audit trail records it either way.
@@ -147,10 +165,13 @@ export class AirlockSession {
       step: 'pass',
       where: 'cloud',
       ms: performance.now() - t,
-      bytesOut: new TextEncoder().encode(p.sealed).length,
+      bytesOut: new TextEncoder().encode(p.sealed).length + (p.images ?? []).reduce((n, i) => n + Math.floor((i.b64.length * 3) / 4), 0),
       reason: `Heavy reasoning needs a large model → ${this.cloud.model} in the cloud, sealed text only (source: ${source})`,
     });
-    this.history.push({ role: 'user', parts: [{ type: 'text', text: p.sealed }] }, { role: 'model', parts: [{ type: 'text', text: answerSealed }] });
+    this.history.push(
+      { role: 'user', parts: [{ type: 'text', text: p.sealed }, ...(p.images ?? []).map((i) => ({ type: 'inlineData' as const, inlineData: { mimeType: i.mime, data: i.b64 } }))] },
+      { role: 'model', parts: [{ type: 'text', text: answerSealed }] },
+    );
 
     t = performance.now();
     // invisible characters go BEFORE restoring: one hidden char inside a fake would otherwise defeat
@@ -182,8 +203,8 @@ export class AirlockSession {
         time: new Date().toISOString(),
         tier: p.tier,
         counts,
-        outboundPayload: p.sealed,
-        outboundSha256: await sha256(p.sealed),
+        outboundPayload: outbound(p),
+        outboundSha256: await sha256(outbound(p)),
         cloudModel: this.cloud.model,
         inferenceSource: r.source,
         gate: { passed: p.gate.passed, checks: p.gate.checks },
@@ -234,7 +255,8 @@ export class AirlockSession {
   private snapshot() {
     return {
       vault: this.vault.toJSON(),
-      history: this.history,
+      // redacted images stay in memory for follow-up questions, not in storage (size); the text stays
+      history: this.history.map((c) => ({ ...c, parts: c.parts.map((x: any) => (x.inlineData ? { type: 'text', text: '[a redacted image was attached here]' } : x)) })),
       receipts: this.receipts,
       // the offline queue only needs what will leave: sealed text, never the raw input
       queue: this.queue.map((q) => ({ prepared: { ...q.prepared, input: '', spans: q.prepared.spans.map((s) => ({ ...s, value: '' })) } })),

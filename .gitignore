@@ -10,3 +10,4 @@ dist
 *[Tt]oken*.txt
 *debug*token*
 .eval-data/
+public/ocr/

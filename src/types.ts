@@ -63,6 +63,16 @@ export interface AnswerFlag {
   detail: string;
 }
 
+/** An image as it may leave: painted over, re-read by the image gate, re-encoded (no metadata). */
+export interface OutboundImage {
+  mime: string;
+  b64: string;
+  /** SHA-256 of the exact bytes sent, for the receipt. */
+  sha256: string;
+  /** Sensitive text still legible on the redacted copy. Must be empty, or nothing is sent. */
+  leftover: { text: string; type: EntityType }[];
+}
+
 export interface Prepared {
   input: string;
   spans: Span[];
@@ -70,6 +80,8 @@ export interface Prepared {
   tier: DetectionTier;
   gate: GateResult;
   events: RouterEvent[];
+  /** Redacted images sent with the sealed text. */
+  images?: OutboundImage[];
 }
 
 export interface Receipt {

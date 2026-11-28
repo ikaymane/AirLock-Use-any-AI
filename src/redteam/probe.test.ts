@@ -161,7 +161,8 @@ describe('false positives: everyday text stays readable', () => {
 describe('production hardening', () => {
   it('CSP forbids inline/eval script and plugins', () => {
     const script = CSP.split('; ').find((d) => d.startsWith('script-src'))!;
-    expect(script).not.toMatch(/unsafe-inline|unsafe-eval|\*/);
+    // 'wasm-unsafe-eval' (on-device OCR) only compiles WebAssembly; plain 'unsafe-eval' stays forbidden
+    expect(script.replace("'wasm-unsafe-eval'", '')).not.toMatch(/unsafe-inline|unsafe-eval|\*/);
     expect(CSP).toContain("object-src 'none'");
     expect(CSP).toContain("base-uri 'none'");
   });

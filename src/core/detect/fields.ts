@@ -38,6 +38,8 @@ function labelKind(raw: string): Kind | null {
   if (t === 'ADDRESS' && /^(city|ville|town|country|pays|state|region|province|county)$/.test(h)) return null;
   if (/\b(name|nom|prenom|surname|given)\b/.test(h) && t !== 'ORG' && t !== null && t !== 'PERSON') return 'PERSON';
   if (t && ['IBAN', 'CARD', 'ID', 'NATIONAL_ID'].includes(t) && MONEY_LABEL.test(h)) return 'MONEY';
+  // "Total due", "Amount paid": an amount; "Due date" stays a date
+  if (t === 'DATE' && MONEY_LABEL.test(h) && !/\b(date|dob|birth)\b/.test(h)) return 'MONEY';
   return t;
 }
 

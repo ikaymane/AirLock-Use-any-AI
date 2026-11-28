@@ -7,7 +7,8 @@ import react from '@vitejs/plugin-react';
 // may only be sent to Google APIs. (The dev server needs inline scripts, so it is build-only.)
 export const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
+  // 'wasm-unsafe-eval' lets WebAssembly compile (the on-device OCR) and nothing else: no JS eval
+  "script-src 'self' 'wasm-unsafe-eval' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
   "connect-src 'self' https://*.googleapis.com https://www.google.com https://www.gstatic.com",
   "frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
   "img-src 'self' data: https://www.gstatic.com",

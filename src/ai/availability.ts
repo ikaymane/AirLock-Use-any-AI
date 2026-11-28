@@ -11,3 +11,14 @@ export async function nanoStatus(): Promise<NanoStatus> {
     return 'unavailable';
   }
 }
+
+/** Whether Gemini Nano on this device accepts images (Chrome's multimodal Prompt API). */
+export async function nanoImageStatus(): Promise<NanoStatus> {
+  const LM = (globalThis as any).LanguageModel;
+  if (!LM?.availability) return 'unsupported';
+  try {
+    return (await LM.availability({ expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }] })) as NanoStatus;
+  } catch {
+    return 'unavailable';
+  }
+}

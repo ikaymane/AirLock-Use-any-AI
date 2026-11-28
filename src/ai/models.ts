@@ -84,6 +84,41 @@ function getLocal(): GenerativeModel {
   return local;
 }
 
+let localVision: GenerativeModel | null = null;
+/** Gemini Nano with image input (Chrome's multimodal Prompt API). Same door: ONLY_ON_DEVICE. */
+function getLocalVision(): GenerativeModel {
+  if (localVision) return localVision;
+  localVision = getGenerativeModel(aiService(), {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    onDeviceParams: {
+      createOptions: { expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }], expectedOutputs: [{ type: 'text', languages: ['en'] }] },
+    } as any,
+  });
+  return localVision;
+}
+
+const READ_IMAGE = `Read this image for a privacy tool running on the user's device.
+1. Transcribe ALL text in it exactly as written (keep line breaks, numbers, names, codes).
+2. Then, after a line "---", describe in 1-3 sentences what the image shows (a chart, a form, a receipt, a screenshot...), including any numbers a chart shows.
+Output only these two parts.`;
+
+/** The image is read by Gemini Nano on this device; the text it returns is then sealed like a message. */
+export async function localReadImage(image: Blob, timeoutMs = 60000): Promise<string> {
+  const data = await blobBase64(image);
+  const call = getLocalVision().generateContent([READ_IMAGE, { type: 'inlineData' as const, inlineData: { mimeType: image.type || 'image/png', data } }]);
+  const res = await withTimeout(call, timeoutMs, 'Gemini Nano timed out reading the image');
+  const src = (res.response as any).inferenceSource;
+  if (src && src !== 'on_device') throw new Error(`Refusing non-local result (${src})`); // the raw image must never reach the cloud
+  return res.response.text();
+}
+
+async function blobBase64(b: Blob): Promise<string> {
+  const bytes = new Uint8Array(await b.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
 function getCloud(): GenerativeModel {
   if (cloud) return cloud;
   const ai = aiService();
@@ -110,9 +145,17 @@ export async function localGenerate(prompt: string, jsonSchema: object | null, t
 }
 
 /** Cloud reasoning. Callers must pass SEALED text only (pipeline enforces gate first). */
-export async function cloudChat(history: Content[], sealedMessage: string): Promise<{ text: string; source: string }> {
+/** An image that passed the image gate (painted over, re-checked, re-encoded): the only kind allowed out. */
+export interface SealedImage {
+  mime: string;
+  b64: string;
+}
+
+const message = (sealed: string, images?: SealedImage[]) => (images?.length ? [sealed, ...images.map((i) => ({ type: 'inlineData' as const, inlineData: { mimeType: i.mime, data: i.b64 } }))] : sealed);
+
+export async function cloudChat(history: Content[], sealedMessage: string, images?: SealedImage[]): Promise<{ text: string; source: string }> {
   const chat: ChatSession = getCloud().startChat({ history });
-  const res = await withTimeout(chat.sendMessage(sealedMessage), 60000, 'Cloud model timed out');
+  const res = await withTimeout(chat.sendMessage(message(sealedMessage, images)), 60000, 'Cloud model timed out');
   return { text: res.response.text(), source: (res.response as any).inferenceSource ?? 'in_cloud' };
 }
 
@@ -122,10 +165,11 @@ export async function cloudChatStream(
   sealedMessage: string,
   onText: (sealedSoFar: string) => void,
   signal?: AbortSignal,
+  images?: SealedImage[],
 ): Promise<{ text: string; source: string }> {
   const chat: ChatSession = getCloud().startChat({ history });
   const run = (async () => {
-    const res = await chat.sendMessageStream(sealedMessage);
+    const res = await chat.sendMessageStream(message(sealedMessage, images));
     let text = '';
     for await (const chunk of res.stream) {
       if (signal?.aborted) throw new DOMException('Stopped', 'AbortError');

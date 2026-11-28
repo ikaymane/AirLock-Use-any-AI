@@ -57,11 +57,22 @@ function ShieldDrawer({ turn }: { turn: ChatTurn }) {
         </span>
       </div>
       <p className="cl-sealed">{parts}</p>
+      {turn.images?.some((i) => i.thumb) && (
+        <div className="cl-sealed-imgs">
+          {turn.images.filter((i) => i.thumb).map((i, k) => (
+            <img key={k} src={i.thumb} alt={`Redacted copy of image ${k + 1}, as sent`} />
+          ))}
+        </div>
+      )}
       <dl className="cl-facts">
         <div>
           <dt>Protected</dt>
           <dd>
-            {turn.protectedCount} {turn.protectedCount === 1 ? 'item' : 'items'} swapped for realistic stand-ins
+            {(() => {
+              const painted = (turn.images ?? []).reduce((n, i) => n + (i.mode === 'image' ? i.covered : 0), 0);
+              const swapped = Math.max(0, turn.protectedCount - painted);
+              return `${swapped} ${swapped === 1 ? 'item' : 'items'} swapped for realistic stand-ins${painted ? `, ${painted} painted over on images` : ''}`;
+            })()}
           </dd>
         </div>
         <div>
@@ -95,17 +106,30 @@ export function UserMessage({ turn, fresh }: { turn: ChatTurn; fresh?: boolean }
             ))}
           </ul>
         ) : null}
+        {turn.images?.length ? (
+          <ul className="cl-files cl-files-sent" aria-label="Attached images">
+            {turn.images.map((im, i) => (
+              <li key={i} className="cl-file cl-img" title={im.mode === 'image' ? 'A painted-over copy was sent' : 'The image stayed on this device; only the text read from it was sent'}>
+                {im.thumb ? <img src={im.thumb} alt="" className="cl-img-thumb" /> : <span className="cl-img-thumb cl-img-wait" />}
+                <span className="cl-img-meta">
+                  <span className="cl-file-name">{im.name}</span>
+                  <span className="cl-file-size">{im.mode === 'image' ? `Redacted copy · ${im.covered} covered` : `Text only${im.reader === 'nano' ? ' · read by Nano' : ''}`}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {turn.user && <div className="cl-bubble">{turn.user}</div>}
         <div className="cl-under">
           {turn.user && <CopyBtn text={turn.user} label="Copy message" />}
-          {turn.protectedCount > 0 && (
+          {(turn.protectedCount > 0 || !!turn.images?.length) && (
             <button type="button" className={`cl-shield-chip ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
               {turn.protectedCount} protected
               <ChevronRight width={12} height={12} className="cl-chev" />
             </button>
           )}
         </div>
-        {turn.protectedCount > 0 && (
+        {(turn.protectedCount > 0 || !!turn.images?.length) && (
           <div className={`cl-collapse ${open ? 'open' : ''}`} inert={!open}>
             <div>
               <ShieldDrawer turn={turn} />
