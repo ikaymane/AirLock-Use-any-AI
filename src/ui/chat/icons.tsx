@@ -118,3 +118,14 @@ export const NewChat = (p: SVGProps<SVGSVGElement>) => (
     <path d="M17.5 3.5l3 3L13 14l-3.5.5.5-3.5 7.5-7.5z" />
   </svg>
 );
+export const Paperclip = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M21 11.5l-8.6 8.6a5 5 0 01-7.1-7.1l8.6-8.6a3.3 3.3 0 014.7 4.7l-8.6 8.6a1.7 1.7 0 01-2.4-2.4l7.9-7.9" />
+  </svg>
+);
+export const FileText = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
+    <path d="M14 3v5h5M9 13h6M9 17h4" />
+  </svg>
+);

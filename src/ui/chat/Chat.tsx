@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 import { AirlockSession, type CloudPort } from '../../core/pipeline';
 import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
 import { detectSync } from '../../core/detect';
+import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
 import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../../ai/models';
 import { nanoStatus, type NanoStatus } from '../../ai/availability';
 import type { EntityType, Prepared } from '../../types';
@@ -56,6 +57,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const [session, setSession] = useState<AirlockSession | null>(null);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<Attachment[]>([]);
   const [stop, setStop] = useState<StopState | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [streaming, setStreaming] = useState(false);
@@ -116,7 +118,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const openedAt = useRef(Date.now());
 
   const sessions = useRef(new Map<string, AirlockSession>());
-  const pending = useRef<{ p: Prepared; text: string; s: AirlockSession; id: string } | null>(null);
+  const pending = useRef<{ p: Prepared; text: string; files: Attachment[]; s: AirlockSession; id: string } | null>(null);
   /** A chat whose first message has not been sent yet: not in the list, shredded if abandoned. */
   const draftId = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -176,6 +178,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setStop(null);
     pending.current = null;
     setDraft('');
+    setFiles([]);
     setSideOpen(false);
     setTimeout(() => composer.current?.focus(), 0);
   }, []);
@@ -191,7 +194,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setTurns(turnsOf(s));
     setStop(null);
     pending.current = null;
-    if (!keepDraft) setDraft('');
+    if (!keepDraft) (setDraft(''), setFiles([]));
     setSideOpen(false);
     setAtBottom(true);
     setTimeout(() => composer.current?.focus(), 0);
@@ -224,12 +227,27 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
 
   // ---------- live shield counter (rules only, debounced) ----------
   useEffect(() => {
-    const text = draft;
+    const text = composePrompt(draft, files);
     const t = window.setTimeout(() => {
       setLiveCount(text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }).length : 0);
-    }, 150);
+    }, files.length ? 300 : 150);
     return () => window.clearTimeout(t);
-  }, [draft, policy, store]);
+  }, [draft, files, policy, store]);
+
+  // ---------- attachments: read on this device, never uploaded as files ----------
+  const attach = async (list: File[]) => {
+    let current = files;
+    const refused: string[] = [];
+    for (const f of list) {
+      const r = await readAttachment(f, current);
+      if (r.ok) current = [...current, r.file];
+      else refused.push(`${r.name}: ${r.reason}`);
+    }
+    setFiles(current);
+    if (stop) (setStop(null), (pending.current = null));
+    if (refused.length) showToast(refused[0] + (refused.length > 1 ? ` (+${refused.length - 1} more)` : ''));
+    composer.current?.focus();
+  };
 
   // ---------- scroll: follow the answer unless the user scrolled up ----------
   useEffect(() => {
@@ -242,12 +260,22 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   };
 
   // ---------- send ----------
-  const commit = async (s: AirlockSession, id: string, p: Prepared, text: string) => {
+  const commit = async (s: AirlockSession, id: string, p: Prepared, text: string, attached: Attachment[] = []) => {
     const fakes = p.spans.flatMap((sp) => {
       const e = s.vault.lookup(sp.value, sp.type);
       return e ? [{ text: e.fake, type: sp.type }] : [];
     });
-    const turn: ChatTurn = { id: crypto.randomUUID(), user: text, sealed: p.sealed, fakes, protectedCount: p.spans.length, tier: p.tier, status: 'thinking', time: Date.now() };
+    const turn: ChatTurn = {
+      id: crypto.randomUUID(),
+      user: text,
+      ...(attached.length ? { files: attached.map((f) => ({ name: f.name, size: f.size, ext: f.ext })) } : {}),
+      sealed: p.sealed,
+      fakes,
+      protectedCount: p.spans.length,
+      tier: p.tier,
+      status: 'thinking',
+      time: Date.now(),
+    };
     // this chat's turns, kept locally: the user may switch chats while the answer streams
     let local = [...turnsOf(s), turn];
     const show = () => activeRef.current === id && setTurns(local);
@@ -265,12 +293,13 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }
     show();
     setDraft('');
+    setFiles([]);
     setStop(null);
     pending.current = null;
     setPreparing(false);
     setStreaming(true);
     setAtBottom(true);
-    store.touch(id, text);
+    store.touch(id, text || attached[0]?.name || 'File');
     syncChats();
     const ac = new AbortController();
     abortRef.current = ac;
@@ -293,7 +322,10 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
 
   const send = async (textArg?: string) => {
     const text = (textArg ?? draft).trim();
-    if (!text || streaming || preparing) return;
+    const attached = files;
+    if ((!text && !attached.length) || streaming || preparing) return;
+    // the files become part of the message: detected, sealed and gated with it
+    const prompt = composePrompt(text, attached);
     setPreparing(true);
     try {
       let id = activeId;
@@ -305,10 +337,10 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         await s.ready;
       }
       s.ignored = [...store.ignore];
-      const p = await s.prepare(text, { useNano, policy }, learnedSpans(text, store.protect));
+      const p = await s.prepare(prompt, { useNano, policy }, learnedSpans(prompt, store.protect));
       if (!p.gate.passed || p.gate.suggestions.length) {
         // the rare moment protection needs a decision: keep the draft, ask in one line
-        pending.current = { p, text, s, id };
+        pending.current = { p, text, files: attached, s, id };
         setDraft(text);
         setStop(
           !p.gate.passed
@@ -318,7 +350,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         setPreparing(false);
         return;
       }
-      await commit(s, id, p, text);
+      await commit(s, id, p, text, attached);
     } catch (e) {
       showToast(friendlyCloudError((e as Error).message));
     } finally {
@@ -341,10 +373,17 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     const pend = pending.current;
     if (!st || st.hard || !pend) return;
     for (const it of st.items) store.learnIgnore(it.text);
-    await commit(pend.s, pend.id, pend.p, pend.text);
+    await commit(pend.s, pend.id, pend.p, pend.text, pend.files);
   };
 
   const retry = (t: ChatTurn) => {
+    // file contents are not kept after sending (only their sealed form is): ask for them again
+    if (t.files?.length) {
+      setDraft(t.user);
+      showToast(`Attach ${t.files.length === 1 ? t.files[0].name : 'the files'} again, then send.`);
+      composer.current?.focus();
+      return;
+    }
     const rest = turns.filter((x) => x.id !== t.id);
     setTurns(rest);
     if (session) session.ui = { turns: rest };
@@ -548,6 +587,12 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           onProtect={() => void protectAndSend()}
           onSendAsIs={() => void sendAsIs()}
           onEdit={() => (setStop(null), (pending.current = null), composer.current?.focus())}
+          files={files}
+          onAttach={(list) => void attach(list)}
+          onRemoveFile={(fid) => {
+            setFiles((fs) => fs.filter((f) => f.id !== fid));
+            if (stop) (setStop(null), (pending.current = null));
+          }}
         />
       </main>
 

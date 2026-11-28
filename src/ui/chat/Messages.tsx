@@ -3,7 +3,7 @@ import type { Vault } from '../../core/vault';
 import { stripInvisible } from '../../core/detect/normalize';
 import { TYPE_LABEL, TYPE_SHIELD } from '../../types';
 import { Markdown } from './markdown';
-import { Alert, Check, ChevronRight, Copy } from './icons';
+import { Alert, Check, ChevronRight, Copy, FileText } from './icons';
 import type { ChatTurn } from './turn';
 
 function CopyBtn({ text, label = 'Copy' }: { text: string; label?: string }) {
@@ -84,9 +84,20 @@ export function UserMessage({ turn, fresh }: { turn: ChatTurn; fresh?: boolean }
   return (
     <div className={`cl-row cl-row-user ${fresh ? 'fresh' : ''}`}>
       <div className="cl-user">
-        <div className="cl-bubble">{turn.user}</div>
+        {turn.files?.length ? (
+          <ul className="cl-files cl-files-sent" aria-label="Attached files">
+            {turn.files.map((f, i) => (
+              <li key={i} className="cl-file" title={`Sent as protected text (file-${i + 1}.${f.ext}); the file and its name stayed on this device`}>
+                <FileText width={15} height={15} />
+                <span className="cl-file-name">{f.name}</span>
+                <span className="cl-file-size">{f.size < 1024 ? `${f.size} B` : `${Math.max(1, Math.round(f.size / 1024))} KB`}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {turn.user && <div className="cl-bubble">{turn.user}</div>}
         <div className="cl-under">
-          <CopyBtn text={turn.user} label="Copy message" />
+          {turn.user && <CopyBtn text={turn.user} label="Copy message" />}
           {turn.protectedCount > 0 && (
             <button type="button" className={`cl-shield-chip ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
               {turn.protectedCount} protected

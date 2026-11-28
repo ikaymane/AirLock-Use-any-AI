@@ -6,6 +6,8 @@ export interface ChatTurn {
   id: string;
   /** What the user typed (real values: stays on this device, encrypted at rest). */
   user: string;
+  /** Files attached to this message: names stay on this device (the AI saw "file-1.csv"). */
+  files?: { name: string; size: number; ext: string }[];
   /** Exactly what left the device. */
   sealed: string;
   /** The fakes placed in `sealed`, for the "what left" drawer (fakes are not sensitive). */

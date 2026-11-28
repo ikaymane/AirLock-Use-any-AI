@@ -1,7 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { EntityType } from '../../types';
 import { TYPE_LABEL } from '../../types';
-import { ArrowUp, StopSq } from './icons';
+import { ArrowUp, Close, FileText, Paperclip, StopSq } from './icons';
+import { ATTACH_ACCEPT } from '../../core/attachments';
 
 /** Something the gate wants a decision on before this message can leave. */
 export interface StopItem {
@@ -32,7 +33,13 @@ interface Props {
   onProtect(): void;
   onSendAsIs(): void;
   onEdit(): void;
+  /** Files attached to the next message (read on this device; only their sealed text is sent). */
+  files: { id: string; name: string; size: number }[];
+  onAttach(files: File[]): void;
+  onRemoveFile(id: string): void;
 }
+
+const kb = (n: number) => (n < 1024 ? `${n} B` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
 const kindOf = (t: EntityType) => (t === 'PERSON' ? 'a name' : TYPE_LABEL[t].toLowerCase());
 
@@ -48,7 +55,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
     el.style.height = Math.min(el.scrollHeight, 240) + 'px';
   }, [p.value]);
 
-  const canSend = !!p.value.trim() && !p.streaming && !p.preparing && !p.disabledReason;
+  const picker = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const canSend = (!!p.value.trim() || p.files.length > 0) && !p.streaming && !p.preparing && !p.disabledReason;
+  const take = (list: FileList | null | undefined) => {
+    const files = [...(list ?? [])];
+    if (files.length) p.onAttach(files);
+  };
 
   return (
     <div className="cl-composer-wrap">
@@ -87,12 +100,40 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
         </div>
       )}
       <form
-        className="cl-composer"
+        className={`cl-composer ${dragging ? 'is-drop' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           if (canSend) p.onSend();
         }}
+        onDragOver={(e) => {
+          if (p.disabledReason || ![...e.dataTransfer.types].includes('Files')) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (p.disabledReason) return;
+          e.preventDefault();
+          setDragging(false);
+          take(e.dataTransfer.files);
+        }}
       >
+        {p.files.length > 0 && (
+          <ul className="cl-files" aria-label="Attached files">
+            {p.files.map((f) => (
+              <li key={f.id} className="cl-file" title={`${f.name}: read on this device; only its protected text is sent`}>
+                <FileText width={15} height={15} />
+                <span className="cl-file-name">{f.name}</span>
+                <span className="cl-file-size">{kb(f.size)}</span>
+                <button type="button" className="cl-file-x" aria-label={`Remove ${f.name}`} onClick={() => p.onRemoveFile(f.id)}>
+                  <Close width={13} height={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           ref={ta}
           rows={1}
@@ -108,6 +149,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           data-gramm_editor="false"
           data-enable-grammarly="false"
           onChange={(e) => p.onChange(e.target.value)}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              take(e.clipboardData.files);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
@@ -120,9 +167,32 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           }}
         />
         <div className="cl-composer-bar">
-          <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
+          <div className="cl-bar-left">
+            <button
+              type="button"
+              className="cl-icon-btn cl-attach"
+              aria-label="Attach a text file"
+              title="Attach a file (.txt, .csv, .md, .json, .eml…). It is read and protected on this device."
+              disabled={!!p.disabledReason || p.streaming}
+              onClick={() => picker.current?.click()}
+            >
+              <Paperclip width={17} height={17} />
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              accept={ATTACH_ACCEPT}
+              hidden
+              onChange={(e) => {
+                take(e.target.files);
+                e.target.value = '';
+              }}
+            />
+            <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
             {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
-          </span>
+            </span>
+          </div>
           <button
             type={p.streaming ? 'button' : 'submit'}
             className={`cl-send ${p.streaming ? 'is-stop' : p.preparing ? 'is-busy' : 'is-send'}`}
