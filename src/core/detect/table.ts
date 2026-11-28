@@ -1,0 +1,117 @@
+// Tables (CSV, TSV, semicolon, markdown) carry their own labels: a header "full_name", "iban",
+// "gross_salary" or "absence" says what every cell below it is, even when the cell alone ("Declan
+// Ashworth", "EMP-2021-0102") would look harmless. HR and accounting exports are mostly tables.
+// Linear: one pass over the characters, no regex backtracking on cell content.
+import type { EntityType, Span } from '../../types';
+
+/** Header / label text -> what its values are. Order matters: "employee_id" is an ID, "due_date" a
+ *  date, "account pin" a secret, "company name" an organisation, "file name" nothing. */
+const COLUMNS: [RegExp, EntityType | null][] = [
+  [/\b(file|product|project|item|program|programme|course|event|brand|model|subject|title|status|type|category|description|note|comment|method|mode|currency|language|unit|quantity|qty|version)\b/, null],
+  [/\b(date|dob|birth|birthday|naissance|born|hired|embauche|due|expiry|expiration|issued)\b/, 'DATE'],
+  [/\b(e ?mail|courriel|mail)\b/, 'EMAIL'],
+  [/\b(password|passwd|pwd|pass|passcode|passphrase|pin|otp|cvv|cvc|cvv2|security code|secret|token|api key|apikey|access key|private key|cookie|session|mot de passe|mdp)\b/, 'SECRET'],
+  [/\b(phone|tel|telephone|mobile|portable|gsm|fax|whatsapp|cell)\b/, 'PHONE'],
+  [/\b(ip|ip address|ipv4|ipv6|adresse ip)\b/, 'IP'],
+  [/\b(card|carte|credit card|debit card|cc|pan number)\b/, 'CARD'],
+  [/\b(national|ssn|social security|nir|insee|securite sociale|cin|cnss|passport|passeport|aadhaar|aadhar|pan|nino|ni number|nin|tax id|taxpayer|nif|dni|nie|bsn|codice fiscale|id card|identity card|carte d identite|cni|driver s? licen[cs]e|driving licen[cs]e|permis de conduire|socialnumber|idcard|driverlicense)\b/, 'NATIONAL_ID'],
+  [/\b(iban|rib|bban|account|compte|sort code|routing|aba)\b/, 'IBAN'],
+  [/\b(absence|leave|conge|sick|maladie|medical condition|diagnos\w*|disability|handicap|condition|treatment|traitement|allerg\w*|medication)\b/, 'HEALTH'],
+  [/\b(id|no|nr|number|num|numero|matricule|ref|reference|invoice|facture|order|commande|contract|contrat|policy|dossier|case|ticket|vat|tva|siret|siren|ice|rc|badge|mrn|medical record|record|swift|bic|licen[cs]e|plate|vin|vehicle|registration|immatriculation|device|mac|imei|serial|uuid|guid|udid|coordinates?|latitude|longitude|lat|lng|lon|gps|geo|username|user name|user|login|handle|pseudo|identifier|member|beneficiary number)\b/, 'ID'],
+  [/\b(company|vendor|supplier|societe|entreprise|raison sociale|employer|bank|banque|client|customer|org|organisation|organization|insurer|merchant)\b/, 'ORG'],
+  [/\b(name|nom|prenom|first|last|surname|given|givenname\d?|lastname\d?|employee|employe|salarie|contact|manager|beneficiary|beneficiaire|holder|titulaire|patient|candidate|candidat|person|signatory|signed by|lessee|lessor|tenant|landlord|applicant|insured|policyholder|recipient|sender|attn|attention|guarantor|spouse|parent|guardian|physician|doctor|dr)\b/, 'PERSON'],
+  [/\b(salary|salaire|wage|gross|brut|net|amount|montant|total|price|prix|paid|balance|solde|bonus|prime|cost|cout|pay|rate|ttc|ht)\b/, 'MONEY'],
+  [/\b(address|adresse|street|rue|billing|shipping|home|domicile|city|ville|zip|postal|postcode|code postal|building|secaddress)\b/, 'ADDRESS'],
+];
+
+/** "firstName", "first_name", "First Name:" -> "first name" */
+export const normLabel = (h: string) =>
+  h.replace(/([a-z])([A-Z])/g, '$1 $2').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[_\-./'’#()]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function columnType(header: string): EntityType | null {
+  const h = normLabel(header);
+  if (!h || h.length > 40) return null;
+  for (const [re, t] of COLUMNS) if (re.test(h)) return t;
+  return null;
+}
+
+interface Cell {
+  start: number;
+  end: number;
+}
+
+/** Split one line into cells, honouring "quoted, cells". Offsets are absolute. */
+function cells(text: string, from: number, to: number, sep: string): Cell[] {
+  const out: Cell[] = [];
+  let i = from;
+  while (i <= to) {
+    if (text[i] === '"') {
+      const s = i + 1;
+      let j = s;
+      while (j < to && !(text[j] === '"' && text[j + 1] !== '"')) j += text[j] === '"' ? 2 : 1;
+      out.push({ start: s, end: Math.min(j, to) });
+      i = j + 1;
+      while (i < to && text[i] !== sep) i++;
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < to && text[j] !== sep) j++;
+    out.push({ start: i, end: j });
+    i = j + 1;
+  }
+  return out;
+}
+
+const looksLikeHeader = (labels: string[]) =>
+  labels.length >= 2 && labels.every((l) => l.length <= 40 && !/@|\d{3,}/.test(l)) && labels.filter((l) => columnType(l)).length >= 1;
+
+export function detectTables(text: string, opts: { amounts?: boolean } = {}): Span[] {
+  const out: Span[] = [];
+  // line offsets
+  const lines: [number, number][] = [];
+  for (let s = 0, i = 0; i <= text.length; i++) if (i === text.length || text[i] === '\n') (lines.push([s, i > s && text[i - 1] === '\r' ? i - 1 : i]), (s = i + 1));
+
+  let li = 0;
+  while (li < lines.length) {
+    const [hs, he] = lines[li];
+    const line = text.slice(hs, he);
+    const sep = ['\t', ';', '|', ','].find((d) => line.split(d).length - 1 >= 1 && (d !== '|' || line.trim().startsWith('|'))) ?? null;
+    if (!sep) {
+      li++;
+      continue;
+    }
+    const headCells = cells(text, hs, he, sep).filter((c) => !(sep === '|' && text.slice(c.start, c.end).trim() === '' && (c.start === hs || c.end === he)));
+    const labels = headCells.map((c) => text.slice(c.start, c.end).trim());
+    if (!looksLikeHeader(labels)) {
+      li++;
+      continue;
+    }
+    const types = labels.map(columnType);
+    let ri = li + 1;
+    for (; ri < lines.length; ri++) {
+      const [rs, re] = lines[ri];
+      const row = text.slice(rs, re);
+      if (!row.trim()) break;
+      if (sep === '|' && /^\s*\|?\s*:?-{2,}/.test(row)) continue; // markdown separator
+      if (!row.includes(sep)) break;
+      let rc = cells(text, rs, re, sep);
+      if (sep === '|') rc = rc.filter((c, k) => !((k === 0 || k === rc.length - 1) && !text.slice(c.start, c.end).trim()));
+      rc.forEach((c, k) => {
+        const type = types[k];
+        if (!type || (type === 'MONEY' && !opts.amounts)) return;
+        let a = c.start;
+        let b = c.end;
+        while (a < b && /\s/.test(text[a])) a++;
+        while (b > a && /\s/.test(text[b - 1])) b--;
+        const v = text.slice(a, b);
+        if (v.length < 2 || /^(n\/?a|null|none|-+|—|0)$/i.test(v)) return;
+        if ((type === 'PERSON' || type === 'ORG') && !/\p{L}/u.test(v)) return;
+        if (type === 'ID' && v.length < 3) return; // row numbers
+        out.push({ start: a, end: b, type, value: v, source: 'rule', confidence: 0.85 });
+      });
+    }
+    li = ri;
+  }
+  return out;
+}

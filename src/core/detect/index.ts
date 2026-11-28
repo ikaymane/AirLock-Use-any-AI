@@ -29,6 +29,7 @@ export function mergeSpans(spans: Span[]): Span[] {
 const WORD_CH = /[\p{L}\p{N}]/u;
 const MAX_WIDEN = 40;
 const DIGIT_TYPES: EntityType[] = ['PHONE', 'CARD', 'DATE', 'IP', 'NATIONAL_ID'];
+const EDGE_TRIM: EntityType[] = ['PHONE', 'CARD', 'IBAN', 'IP', 'NATIONAL_ID', 'ID'];
 
 /**
  * A value cut out of the middle of a word ("Cathy" in "CathyGamer99", "0000000001" in the ISIN
@@ -42,10 +43,16 @@ export function widenToWords(text: string, spans: Span[]): Span[] {
     if (s.source === 'manual') return s;
     let a = s.start;
     let b = s.end;
+    // identifiers are matched by their letters and digits: punctuation at the edges ("#001234",
+    // "-83.94", "5635402307)") stays outside, or restore writes it twice. A phone keeps "+" and "(".
+    if (EDGE_TRIM.includes(s.type)) {
+      while (b > a + 1 && !WORD_CH.test(text[b - 1])) b--;
+      while (a < b - 1 && !WORD_CH.test(text[a]) && !(s.type === 'PHONE' && (text[a] === '+' || text[a] === '('))) a++;
+    }
     // an unbalanced bracket is punctuation around the value, not part of it: "(06734 009985" sealed
     // with a bracket-less fake would drop the user's "("
-    if (text[a] === '(' && !s.value.includes(')')) a++;
-    if (text[b - 1] === ')' && !s.value.includes('(')) b--;
+    if (text[a] === '(' && !text.slice(a, b).includes(')')) a++;
+    if (text[b - 1] === ')' && !text.slice(a, b).includes('(')) b--;
     // "+" right after a letter or digit joins fields ("BGM+220+5321…"), it is not a country prefix
     if (text[a] === '+' && a > 0 && WORD_CH.test(text[a - 1])) a++;
     const trimmed = a !== s.start || b !== s.end;

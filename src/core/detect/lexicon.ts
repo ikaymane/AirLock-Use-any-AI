@@ -78,9 +78,20 @@ export const MONTHS =
   'junio|julio|agosto|septiembre|octubre|noviembre|diciembre|januari|februari|maart|mei|augustus)';
 
 /** Weekday and month words that must never be taken for a name after a cue word. */
+/** Form and document words that follow a role word ("Applicant Information", "Patient Name", "Tenant Signature"). */
+export const FORM_WORDS = [
+  'Information', 'Informations', 'Info', 'Details', 'Detail', 'Signature', 'Name', 'Names', 'Number', 'No', 'ID', 'Form',
+  'Statement', 'Statements', 'Record', 'Records', 'Summary', 'Report', 'Demographics', 'Consent', 'Contact', 'Account',
+  'History', 'Notes', 'Note', 'Data', 'Profile', 'Agreement', 'Policy', 'Plan', 'Section', 'Overview', 'Address', 'Phone',
+  'Email', 'Date', 'Dates', 'Portal', 'Status', 'Type', 'Review', 'Period', 'Score', 'Scores', 'Rating', 'Ratings', 'Guide',
+  'Services', 'Service', 'Support', 'Satisfaction', 'Feedback', 'Survey', 'Responsibilities', 'Rights', 'Obligations',
+  'Lessor', 'Lessee', 'Party', 'Parties', 'Identification', 'Verification', 'Declaration', 'Authorization', 'Authorisation',
+  'Coordonnées', 'Nom', 'Prénom', 'Adresse', 'Téléphone', 'Numéro', 'Dossier', 'Fiche',
+];
+
 export const NOT_A_NAME =
   '(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|' +
-  'August|September|October|November|December)';
+  `August|September|October|November|December|${FORM_WORDS.join('|')})`;
 
 /** Health acronyms, matched case-sensitively ("aids" or "copd" in lower case are not meant). */
 export const HEALTH_ACRONYMS = ['HIV', 'AIDS', 'COPD', 'PTSD', 'ADHD', 'IVF', 'VIH', 'IVG', 'AVC'];
@@ -119,7 +130,8 @@ export const HEALTH_TERMS_FR = [
 
 /** Number with thousands separators (incl. Indian lakh grouping and Swiss apostrophes) and decimals. */
 export const NUM =
-  "(?:\\d{1,3}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.\\u00A0\\u202F']\\d{3})+|\\d+)(?:[.,]\\d{1,2})?";
+  // decimals never run into a following number or date: "£7,300,26/02/1988" is £7,300 then a date
+  "(?:\\d{1,3}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.\\u00A0\\u202F']\\d{3})+|\\d+)(?:[.,]\\d{1,2}(?![\\d/.\\-]))?";
 
 /** Optional magnitude after an amount: "€45k", "$1.2m", "2,5 millions". */
 export const MAGNITUDE =

@@ -46,16 +46,29 @@ export function keyOf(value: string, type: EntityType): string {
 const DIGIT_SEP = '[\\s./:\\-()\\u00AD\\u200B-\\u200F\\u2060\\uFEFF]{0,2}';
 
 /** Regex source that matches a value even if separators/spaces change. */
+/** Letters/digits of a value joined by "any usual separator, or the exact one it has here" (a comma in "4.59,92.72"). */
+function charsPattern(value: string, keep: RegExp): string {
+  const parts: string[] = [];
+  let gap = '';
+  for (const ch of value) {
+    if (keep.test(ch)) {
+      if (parts.length) parts.push(gap && !/^[\s./:\-()]{1,2}$/.test(gap) && gap.length <= 4 ? `(?:${escapeRe(gap)}|${DIGIT_SEP})` : DIGIT_SEP);
+      parts.push(escapeRe(ch));
+      gap = '';
+    } else if (parts.length) gap += ch;
+  }
+  return parts.join('');
+}
+
 export function flexiblePattern(value: string, type: EntityType): string {
   if (DIGITISH.includes(type)) {
-    const chars = [...value.replace(/[^\p{L}\p{N}+]/gu, '')];
     // an opening bracket belongs to the value, or restore would write "((312) 555-0147"
-    return (/^\s*\(/.test(value) ? '\\(?' : '') + chars.map(escapeRe).join(DIGIT_SEP);
+    return (/^\s*\(/.test(value) ? '\\(?' : '') + charsPattern(value, /[\p{L}\p{N}+]/u);
   }
   // identifiers: "INV-2026-0042" typed later as "INV 2026 0042" or "INV20260042" is the same value
   // (6+ characters only, so a short "N° 12" never swallows a version number like "1.2")
   const alnum = value.replace(/[^\p{L}\p{N}]/gu, '');
-  if (ID_LIKE.includes(type) && alnum.length >= 6) return [...alnum].map(escapeRe).join(DIGIT_SEP);
+  if (ID_LIKE.includes(type) && alnum.length >= 6) return charsPattern(value, /[\p{L}\p{N}]/u);
   if (type === 'POLICY' && /[\p{L}\p{N}]/u.test(value)) return termPattern(value);
   return value.trim().split(/\s+/).map(escapeRe).join('\\s+');
 }
@@ -122,7 +135,8 @@ export class Vault {
   }
 
   allFakes(): string[] {
-    return [...this.entries.values()].map((e) => e.fake);
+    // with the case/layout variants that went out ("TENDINITIS", "9876 5432 1098"): they are fakes too
+    return [...this.entries.values()].flatMap((e) => (e.forms ? [e.fake, ...Object.keys(e.forms)] : [e.fake]));
   }
 
   /** Get or create the fake for a real value. `context` = full user text, used to avoid collisions. */
@@ -136,7 +150,7 @@ export class Vault {
     // capitalised words of the user's text: a fake name or e-mail must not CONTAIN one
     // ("Karima" carries "Karim"; "karim.tazi@example.com" carries the patient "Omar Tazi")
     const ctxNames =
-      type === 'PERSON' || type === 'EMAIL'
+      type === 'PERSON' || type === 'EMAIL' || (type === 'ID' && /\p{Ll}{3}/u.test(real))
         ? [...new Set(stripAccents(normalizeString(context)).match(/\p{Lu}\p{L}{2,}/gu) ?? [])].map((w) => w.toLowerCase())
         : [];
     const carriesReal = (f: string) => stripAccents(f).split(/[\s.@_-]+/).some((fw) => ctxNames.some((cw) => fw.includes(cw)));
@@ -332,9 +346,12 @@ export class Vault {
     }
     let sealed = '';
     let pos = 0;
+    // a fake with spaces inside a URL would cut the link in two (and leave half the fake outside it)
+    const links = cuts.length ? linkRanges(text) : [];
     for (const c of cuts) {
       if (c.start < pos) continue;
-      const out = this.formFor(c.entry, c.m);
+      let out = this.formFor(c.entry, c.m);
+      if (/\s/.test(out) && links.some(([s, e]) => c.start >= s && c.start < e)) out = out.replace(/\s+/g, '-');
       sealed += text.slice(pos, c.start) + out;
       used.set(c.entry.fake, c.entry);
       pos = c.end;
@@ -599,7 +616,19 @@ export function fakeAddress(real: string): string {
 // ---------- reference numbers, amounts, health terms ----------
 /** "INV-2026-0042" -> "INV-8317-0596": the letter prefix and separators stay, the rest is redrawn. */
 export function fakeReference(real: string): string {
-  const prefix = real.match(/^[A-Za-z]+(?=[^A-Za-z])/)?.[0] ?? '';
+  // a handle ("tw_erica551", "katherine53", "a.dupont") is made of words: they are personal, swap them
+  // for other names; digits and separators keep their shape
+  if (/\p{Ll}{3}/u.test(real) && !/\s/.test(real)) {
+    return real.replace(/\p{L}+|\d+/gu, (run) => {
+      if (/^\d+$/.test(run)) return [...run].map((d, i) => (i === 0 && d !== '0' ? String(1 + rnd(9)) : String(rnd(10)))).join('');
+      if (run.length < 3) return run.replace(/\p{Lu}/gu, () => UPPER[rnd(26)]).replace(/\p{Ll}/gu, () => LOWER[rnd(26)]);
+      const c: Culture = pick(['MA', 'FR', 'EN']);
+      const word = stripAccents(pick(rnd(2) ? LAST_NAMES[c] : FIRST_NAMES[c][pick(['m', 'f'] as Gender[])])).replace(/[^A-Za-z]/g, '').toLowerCase();
+      return /^\p{Lu}/u.test(run) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+    });
+  }
+  // a code prefix ("INV", "MRN", "EMP") says what the number is: keep it; anything else is redrawn
+  const prefix = real.match(/^[A-Z]+(?=[^A-Za-z])/)?.[0] ?? '';
   const body = real.slice(prefix.length).replace(/\d+|[A-Z]|[a-z]/g, (run) => {
     if (/[A-Z]/.test(run)) return UPPER[rnd(26)];
     if (/[a-z]/.test(run)) return LOWER[rnd(26)];

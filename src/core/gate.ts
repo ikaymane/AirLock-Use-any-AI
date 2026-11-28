@@ -7,7 +7,7 @@
 import type { GateResult, EntityType } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
-import { detectNames, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
+import { detectNames, isStopWord, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
 import { detectPolicy, localeOptions, type PolicyPack } from './detect/policy';
 import { detectNano } from './detect/nano';
 import { keyOf, flexiblePattern } from './vault';
@@ -39,8 +39,9 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   const fakeRanges: [number, number][] = [];
   const lower = sealed.toLowerCase();
   for (const f of fakes) {
-    const fl = f.toLowerCase();
-    for (let i = lower.indexOf(fl); fl && i !== -1; i = lower.indexOf(fl, i + 1)) fakeRanges.push([i, i + fl.length]);
+    // inside a link a multi-word fake goes out joined with hyphens ("Alpine-Ski-House")
+    for (const fl of new Set([f.toLowerCase(), f.toLowerCase().replace(/\s+/g, '-')]))
+      for (let i = lower.indexOf(fl); fl && i !== -1; i = lower.indexOf(fl, i + 1)) fakeRanges.push([i, i + fl.length]);
   }
   const insideFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start >= a && s.end <= b);
   const overlapsFake = (s: { start: number; end: number }) => fakeRanges.some(([a, b]) => s.start < b && a < s.end);
@@ -52,8 +53,15 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   };
   // A hit that only sticks out of a fake by a couple of characters ("UK " + a fake phone, read as a
   // Moroccan CIN) carries no real value: fewer than 3 letters/digits outside our fakes can't hold one.
-  const excused = (s: { start: number; end: number }) =>
-    insideFake(s) || (overlapsFake(s) && outsideFakes(s).replace(/[^\p{L}\p{N}]/gu, '').length < 3);
+  // A name hit made of a fake name and a form word ("Andrew Information", "Name: Karim Bennani Signature")
+  // carries nothing real. Any other word sticking out still blocks: it may be a real surname left behind.
+  const onlyFormWords = (s: { start: number; end: number }) => {
+    const words = outsideFakes(s).match(/\p{L}[\p{L}'’-]*/gu) ?? [];
+    return words.length > 0 && words.every((w) => isStopWord(w));
+  };
+  const excused = (s: { start: number; end: number; type: EntityType }) =>
+    insideFake(s) ||
+    (overlapsFake(s) && (outsideFakes(s).replace(/[^\p{L}\p{N}]/gu, '').length < 3 || (s.type === 'PERSON' && onlyFormWords(s))));
   const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !excused(s) && s.type !== 'DATE');
   for (const s of rescans) hits.push({ value: s.value, type: s.type });
   checks.push({

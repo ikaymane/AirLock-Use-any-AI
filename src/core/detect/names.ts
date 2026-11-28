@@ -3,6 +3,7 @@
 // devices where Gemini Nano is not available.
 import type { Span } from '../../types';
 import { onNormalized } from './normalize';
+import { FORM_WORDS } from './lexicon';
 
 export type Culture = 'MA' | 'FR' | 'EN' | 'AR';
 export type Gender = 'f' | 'm';
@@ -75,7 +76,7 @@ const CAP = "[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’]+(?:-[A-ZÀ-ÖØ-Þ][a-zà-öø-�
 const NAME_SEQ = `${CAP}(?:[ ](?:El |Ben |Ait |de |du |van |von )?${CAP}){0,2}`;
 const CUE_RE = new RegExp(`(?:^|[\\s(,;:])(${CUES.join('|')})\\.?[,:]?[ \\t\\n]+(${NAME_SEQ})`, 'g');
 
-const STOP = new Set(['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof', 'Mme', 'Mlle', 'M', 'Monsieur', 'Madame', 'Mademoiselle', 'Me', 'Maître', 'Sidi', 'Lalla', 'Si', 'Dear', 'Hi', 'Hello', 'Bonjour', 'Cher', 'Chère', 'Call', 'Email', 'Write', 'Ask', 'Tell', 'Contact', 'Remind', 'The', 'This', 'That', 'Team', 'All', 'Everyone', 'There', 'Monday', 'Tuesday', 'Lundi', 'Please', 'Merci', 'Thanks', 'Regards', 'Sir', 'Madam', 'Client', 'Patient', 'Thank', 'Send', 'Invite', 'Meet', 'Pay', 'Help', 'Ping', 'Forward', 'Reply', 'Message', 'Text', 'Welcome', 'Congratulate', 'Inform', 'Notify', 'Cc']);
+const STOP = new Set(['Mr', 'Mrs', 'Ms', 'Miss', 'Dr', 'Prof', 'Mme', 'Mlle', 'M', 'Monsieur', 'Madame', 'Mademoiselle', 'Me', 'Maître', 'Sidi', 'Lalla', 'Si', 'Dear', 'Hi', 'Hello', 'Bonjour', 'Cher', 'Chère', 'Call', 'Email', 'Write', 'Ask', 'Tell', 'Contact', 'Remind', 'The', 'This', 'That', 'Team', 'All', 'Everyone', 'There', 'Monday', 'Tuesday', 'Lundi', 'Please', 'Merci', 'Thanks', 'Regards', 'Sir', 'Madam', 'Client', 'Patient', 'Thank', 'Send', 'Invite', 'Meet', 'Pay', 'Help', 'Ping', 'Forward', 'Reply', 'Message', 'Text', 'Welcome', 'Congratulate', 'Inform', 'Notify', 'Cc', 'Service', 'Équipe', 'Equipe', 'Direction', 'Département', 'Department', 'Ressources', 'Human', 'Resources', 'RH', 'HR', 'Finance', 'Comptabilité', 'Accounting', 'Payroll', 'Paie', 'Support', 'Admin', 'Management', ...FORM_WORDS]);
 
 export function detectNames(text: string): Span[] {
   return onNormalized(text, detectNamesRaw);
@@ -174,4 +175,9 @@ export function isFemaleCue(cue: string) {
 
 export function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** A cue, title or form word that is never a name on its own ("Information", "Dear", "Signature"). */
+export function isStopWord(w: string) {
+  return STOP.has(w) || STOP.has(w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
