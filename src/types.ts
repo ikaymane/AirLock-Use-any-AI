@@ -1,0 +1,125 @@
+// Shared contract for the whole app. Change with care: UI and core both depend on it.
+
+export type EntityType =
+  | 'PERSON'
+  | 'EMAIL'
+  | 'PHONE'
+  | 'IBAN'
+  | 'CARD'
+  | 'NATIONAL_ID'
+  | 'IP'
+  | 'SECRET'
+  | 'DATE'
+  | 'ORG'
+  | 'ADDRESS'
+  | 'POLICY';
+
+export type SpanSource = 'rule' | 'nano' | 'policy' | 'manual';
+
+export interface Span {
+  start: number;
+  end: number;
+  type: EntityType;
+  value: string;
+  source: SpanSource;
+  confidence: number;
+}
+
+/** Which detection tier actually ran for a message. */
+export type DetectionTier = 'rules' | 'rules+nano';
+
+export type Where = 'device' | 'cloud';
+
+export interface RouterEvent {
+  step: 'inspect' | 'seal' | 'gate' | 'pass' | 'restore' | 'check' | 'receipt' | 'queue';
+  where: Where;
+  reason: string;
+  ms: number;
+  bytesOut?: number;
+}
+
+export interface GateCheck {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface GateResult {
+  passed: boolean;
+  checks: GateCheck[];
+  /** Things a second look found that may be sensitive; the user can seal them in one click. */
+  suggestions: { text: string; type: EntityType; by: 'rule' | 'nano' }[];
+}
+
+export interface AnswerFlag {
+  kind: 'unrestored' | 'link' | 'instruction' | 'secret';
+  text: string;
+  detail: string;
+}
+
+export interface Prepared {
+  input: string;
+  spans: Span[];
+  sealed: string;
+  tier: DetectionTier;
+  gate: GateResult;
+  events: RouterEvent[];
+}
+
+export interface Receipt {
+  id: string;
+  time: string;
+  tier: DetectionTier;
+  counts: Partial<Record<EntityType, number>>;
+  outboundPayload: string;
+  outboundSha256: string;
+  cloudModel: string;
+  inferenceSource: string;
+  gate: { passed: boolean; checks: GateCheck[] };
+  restore: { restored: number; total: number; unrestored: string[] };
+  answerFlags: AnswerFlag[];
+  prevHash: string;
+  hash: string;
+}
+
+export interface Turn {
+  id: string;
+  prepared: Prepared;
+  answerSealed?: string;
+  answer?: string;
+  flags?: AnswerFlag[];
+  receipt?: Receipt;
+  status: 'draft' | 'sending' | 'done' | 'queued' | 'blocked' | 'error';
+  error?: string;
+}
+
+export const TYPE_LABEL: Record<EntityType, string> = {
+  PERSON: 'Person',
+  EMAIL: 'Email',
+  PHONE: 'Phone',
+  IBAN: 'Bank account',
+  CARD: 'Card',
+  NATIONAL_ID: 'National ID',
+  IP: 'IP address',
+  SECRET: 'Secret',
+  DATE: 'Date',
+  ORG: 'Organization',
+  ADDRESS: 'Address',
+  POLICY: 'Company term',
+};
+
+/** Which security shield each type belongs to. */
+export const TYPE_SHIELD: Record<EntityType, 'privacy' | 'secrets' | 'policy'> = {
+  PERSON: 'privacy',
+  EMAIL: 'privacy',
+  PHONE: 'privacy',
+  IBAN: 'privacy',
+  CARD: 'privacy',
+  NATIONAL_ID: 'privacy',
+  IP: 'secrets',
+  SECRET: 'secrets',
+  DATE: 'privacy',
+  ORG: 'policy',
+  ADDRESS: 'privacy',
+  POLICY: 'policy',
+};
