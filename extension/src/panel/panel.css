@@ -1,0 +1,105 @@
+/* Airlock panel: the ChatLock look, compact. Near-black by default, light when the system is light.
+   Geist, one cobalt accent, hairlines, visible focus, readable at 320 px. */
+:root {
+  --bg: #000;
+  --panel: #0a0a0a;
+  --panel2: #111;
+  --line: #1f1f1f;
+  --line2: #2b2b2b;
+  --text: #ededed;
+  --text2: #c9c9c9;
+  --muted: #a1a1a1;
+  --accent: #4d8dff;
+  --accent-soft: rgba(77, 141, 255, 0.14);
+  --ink: #ededed;
+  --on-ink: #000;
+  --warn: #f5a524;
+  --warn-soft: rgba(245, 165, 36, 0.12);
+  --bad: #ff6166;
+  --bad-soft: rgba(255, 97, 102, 0.12);
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #fafafa;
+  --panel: #fff;
+  --panel2: #f4f4f5;
+  --line: #e4e4e7;
+  --line2: #d4d4d8;
+  --text: #0a0a0a;
+  --text2: #27272a;
+  --muted: #52525b;
+  --accent: #2563eb;
+  --accent-soft: rgba(37, 99, 235, 0.1);
+  --ink: #0a0a0a;
+  --on-ink: #fff;
+  --warn: #a16207;
+  --warn-soft: rgba(161, 98, 7, 0.1);
+  --bad: #c81e1e;
+  --bad-soft: rgba(200, 30, 30, 0.08);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--panel); color: var(--text); font: 13.5px/1.5 'Geist Variable', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+code, pre { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 12px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.ap { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.ap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ap-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ap-mark { width: 10px; height: 10px; border-radius: 2px; background: var(--accent); flex: none; }
+.ap[data-paused] .ap-mark { background: var(--warn); }
+.ap-chip { font-size: 11.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-tools { display: flex; gap: 2px; }
+.ap-icon { background: none; border: 0; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.ap-icon:hover { background: var(--panel2); color: var(--text); }
+.ap-tier { margin: 0; padding: 6px 12px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line); }
+
+.ap-thread { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 16px; overscroll-behavior: contain; }
+.ap-empty { margin: auto 0; color: var(--text2); }
+.ap-empty p { margin: 0 0 6px; }
+.dim { color: var(--muted); font-size: 12px; }
+.ap-turn { display: flex; flex-direction: column; gap: 8px; }
+.ap-user { align-self: flex-end; max-width: 92%; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px 12px 4px 12px; padding: 8px 10px; }
+.ap-user p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ap-file { display: inline-flex; align-items: center; gap: 4px; margin: 4px 4px 0 0; font-size: 11.5px; color: var(--text2); border: 1px solid var(--line2); border-radius: 6px; padding: 1px 6px; }
+.ap-answer { overflow-wrap: anywhere; }
+.ap-line { margin: 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 12.5px; }
+.ap-thread .ap-line { margin: 0; }
+.ap-line p { margin: 0; }
+.ap-line.warn { background: var(--warn-soft); border-left: 3px solid var(--warn); }
+.ap-line.bad { background: var(--bad-soft); border-left: 3px solid var(--bad); }
+.ap-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ap-btn { cursor: pointer; border: 1px solid var(--ink); background: var(--ink); color: var(--on-ink); border-radius: 7px; padding: 5px 12px; font-weight: 550; }
+.ap-btn:disabled { opacity: 0.4; cursor: default; }
+.ap-btn.ghost { background: transparent; color: var(--text); border-color: var(--line2); }
+.ap-link { background: none; border: 0; padding: 0 2px; color: var(--accent); cursor: pointer; }
+.ap-flags { margin: 0; padding-left: 18px; color: var(--warn); font-size: 12px; }
+.ap-details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+.ap-details summary { cursor: pointer; color: var(--muted); }
+.ap-details pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel2); padding: 8px; border-radius: 6px; max-height: 200px; overflow: auto; }
+.ap-details ul { margin: 6px 0 0; padding-left: 16px; }
+.ap-details code { color: var(--accent); }
+
+.ap-composer { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ap-composer textarea { width: 100%; resize: none; min-height: 64px; max-height: 40vh; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; font: inherit; }
+.ap-composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.ap-files { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.ap-bar { display: flex; align-items: center; gap: 8px; }
+.ap-count { flex: 1; font-size: 12px; color: var(--muted); min-width: 0; }
+
+/* safe markdown (src/ui/chat/markdown.tsx) */
+.md > :first-child { margin-top: 0; }
+.md p, .md ul, .md ol, .md pre, .md table, .md blockquote { margin: 0 0 8px; }
+.md ul, .md ol { padding-left: 20px; }
+.md pre { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow: auto; }
+.md code { background: var(--panel2); border-radius: 4px; padding: 0 3px; }
+.md pre code { background: none; padding: 0; }
+.md a { color: var(--accent); }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--line2); padding: 3px 6px; }
+.md blockquote { border-left: 3px solid var(--line2); padding-left: 8px; color: var(--text2); }
+.md h1, .md h2, .md h3, .md h4 { font-size: 14px; margin: 10px 0 6px; }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }

@@ -1,0 +1,142 @@
+// Drives the host site for one sealed message: writes the SEALED text into the site's box, presses
+// the site's own send, then reads the site's (sealed) answer as it streams. It never receives,
+// holds or writes a real value: restoring happens in the panel, which the page cannot read.
+import { findAll, findFirst, missingParts, type SiteAdapter } from '../sites/types';
+import type { SiteState, ToPanel } from '../protocol';
+import { clearTextbox, readTextbox, sameText, writeTextbox } from './textbox';
+
+export interface DriverTiming {
+  poll: number;
+  sendWait: number;
+  firstAnswer: number;
+  settle: number;
+  total: number;
+}
+export const TIMING: DriverTiming = { poll: 150, sendWait: 4000, firstAnswer: 60_000, settle: 1200, total: 300_000 };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export class SiteDriver {
+  /** True while we write into the site's box ourselves (the guards must not take it for the user). */
+  writing = false;
+  private stopped = new Set<string>();
+  busy: string | null = null;
+
+  constructor(
+    private doc: Document,
+    private site: SiteAdapter,
+    private timing: DriverTiming = TIMING,
+  ) {}
+
+  textbox(): HTMLElement | null {
+    return findFirst<HTMLElement>(this.doc, this.site.textbox);
+  }
+
+  state(enabled: boolean, pathname = this.doc.defaultView?.location.pathname ?? '/'): SiteState {
+    const missing = missingParts(this.doc, this.site);
+    return { site: this.site.id, label: this.site.label, conversationId: this.site.conversationId(pathname), ready: missing.length === 0, missing, enabled };
+  }
+
+  private replies(): Element[] {
+    // nested matches (Claude: a streaming wrapper inside a message) count once: keep the outermost
+    const all = findAll<Element>(this.doc, this.site.replies);
+    return all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
+  }
+
+  private answerText(el: Element): string {
+    const body = this.site.replyBody ? findFirst<HTMLElement>(el, this.site.replyBody) : null;
+    const node = (body ?? el) as HTMLElement;
+    return (node.innerText ?? node.textContent ?? '').replace(/ /g, ' ').trim();
+  }
+
+  private streaming(): boolean {
+    return Boolean(findFirst(this.doc, this.site.streaming));
+  }
+
+  private sendButton(): HTMLButtonElement | null {
+    const b = findFirst<HTMLButtonElement>(this.doc, this.site.send);
+    return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
+  }
+
+  stop(id: string) {
+    if (this.busy !== id) return;
+    this.stopped.add(id);
+    findFirst<HTMLButtonElement>(this.doc, this.site.streaming)?.click();
+  }
+
+  /** Fail closed: any problem before the click clears the box and reports, nothing is sent. */
+  async send(id: string, sealed: string, emit: (m: ToPanel) => void): Promise<void> {
+    if (this.busy) return emit({ t: 'failed', id, reason: 'Wait for the current answer to finish.' });
+    const box = this.textbox();
+    if (!box) return emit({ t: 'failed', id, reason: `${this.site.label} changed: its text box was not found. Protection paused, nothing was sent.` });
+    this.busy = id;
+    try {
+      const before = new Set(this.replies());
+      this.writing = true;
+      try {
+        writeTextbox(box, sealed);
+      } finally {
+        this.writing = false;
+      }
+      // the box must hold exactly the sealed text, nothing else (no leftover the user typed)
+      if (!sameText(readTextbox(box), sealed)) {
+        this.clear(box);
+        return emit({ t: 'failed', id, reason: `Could not write into ${this.site.label}'s box. Nothing was sent.` });
+      }
+      let button: HTMLButtonElement | null = null;
+      for (let waited = 0; !(button = this.sendButton()) && waited < this.timing.sendWait; waited += this.timing.poll) await sleep(this.timing.poll);
+      if (!button) {
+        this.clear(box);
+        return emit({ t: 'failed', id, reason: `${this.site.label} changed: its send button was not found. Nothing was sent.` });
+      }
+      // last look right before the click: the box still holds only the sealed text
+      if (!sameText(readTextbox(box), sealed)) {
+        this.clear(box);
+        return emit({ t: 'failed', id, reason: `${this.site.label}'s box changed before sending. Nothing was sent.` });
+      }
+      button.click();
+      emit({ t: 'sent', id });
+      await this.watch(id, before, emit);
+    } finally {
+      this.busy = null;
+      this.stopped.delete(id);
+    }
+  }
+
+  private clear(box: Element) {
+    this.writing = true;
+    try {
+      clearTextbox(box);
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  private async watch(id: string, before: Set<Element>, emit: (m: ToPanel) => void) {
+    const t0 = Date.now();
+    let last = '';
+    let stableSince = Date.now();
+    let reply: Element | null = null;
+    while (Date.now() - t0 < this.timing.total) {
+      await sleep(this.timing.poll);
+      if (!reply) {
+        reply = this.replies().find((r) => !before.has(r)) ?? null;
+        if (!reply) {
+          if (Date.now() - t0 > this.timing.firstAnswer) return emit({ t: 'failed', id, reason: `No answer found on ${this.site.label} (the page may have changed).` });
+          continue;
+        }
+      }
+      // a site may re-render the answer element: follow the newest one
+      if (!reply.isConnected) reply = this.replies().find((r) => !before.has(r)) ?? reply;
+      const text = this.answerText(reply);
+      if (text !== last) {
+        last = text;
+        stableSince = Date.now();
+        emit({ t: 'answer', id, sealed: text, done: false });
+      }
+      const settled = !this.streaming() && last && Date.now() - stableSince >= this.timing.settle;
+      if (settled || (this.stopped.has(id) && !this.streaming())) return emit({ t: 'answer', id, sealed: last, done: true });
+    }
+    emit({ t: 'answer', id, sealed: last, done: true });
+  }
+}

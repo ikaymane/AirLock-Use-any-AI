@@ -11,6 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "vitest run src/bench",
+    "build:ext": "node scripts/copy-ocr.mjs && tsc -p extension/tsconfig.json && vite build -c extension/vite.config.ts && vite build -c extension/vite.content.config.ts && node extension/scripts/check-dist.mjs",
+    "test:ext": "vitest run extension",
     "predev": "node scripts/copy-ocr.mjs",
     "prebuild": "node scripts/copy-ocr.mjs"
   },
@@ -26,9 +28,11 @@
   "devDependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/fra": "^1.0.0",
+    "@types/chrome": "^0.3.9",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "happy-dom": "^21.0.4",
     "mammoth": "^1.13.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

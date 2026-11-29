@@ -232,6 +232,16 @@ export class AirlockSession {
     return q;
   }
 
+  /** Start storing an in-memory session under `opts` (a new chat that has just been given its id):
+   *  the same vault keeps going, so a person keeps the same fake. */
+  persistAs(opts: SessionOptions) {
+    this.persist = true;
+    this.storeKey = opts.storeKey ?? STORE;
+    this.keyId = opts.keyId;
+    if (opts.ttlMs) this.ttlMs = opts.ttlMs;
+    this.save();
+  }
+
   /** Persist now (after a UI-only change such as `ui`). */
   saveNow() {
     this.save();

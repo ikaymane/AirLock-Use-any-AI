@@ -12,3 +12,5 @@ dist
 .eval-data/
 public/ocr/
 public/pdf/
+
+extension/dist/

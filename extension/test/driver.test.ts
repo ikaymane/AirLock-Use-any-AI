@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+// The driver writes SEALED text, presses the site's send and reads the answer as it streams.
+// Every problem before the click is fail-closed: the box is cleared and nothing is sent.
+import { describe, expect, it } from 'vitest';
+import { SiteDriver } from '../src/content/driver';
+import type { ToPanel } from '../src/protocol';
+import { FAST, adapter, fakeSite } from './helpers';
+
+const collect = () => {
+  const out: ToPanel[] = [];
+  return { out, emit: (m: ToPanel) => out.push(m) };
+};
+
+describe('SiteDriver', () => {
+  for (const id of ['chatgpt', 'claude', 'gemini'] as const) {
+    it(`${id}: sends the sealed text and streams the answer back until done`, async () => {
+      const site = fakeSite(id, (s) => `You wrote: ${s}. Done.`);
+      const d = new SiteDriver(document, site.adapter, FAST);
+      const { out, emit } = collect();
+      await d.send('m1', 'Write to Karim Bennani at k.bennani@example.org', emit);
+      expect(site.sent).toEqual(['Write to Karim Bennani at k.bennani@example.org']);
+      expect(out[0]).toEqual({ t: 'sent', id: 'm1' });
+      const answers = out.filter((m) => m.t === 'answer') as Extract<ToPanel, { t: 'answer' }>[];
+      expect(answers.length).toBeGreaterThan(2); // streamed in pieces
+      expect(answers.at(-1)).toEqual({ t: 'answer', id: 'm1', sealed: 'You wrote: Write to Karim Bennani at k.bennani@example.org. Done.', done: true });
+      expect(answers.slice(0, -1).every((a) => !a.done)).toBe(true);
+    });
+  }
+
+  it('no text box: fails closed, nothing sent', async () => {
+    document.body.innerHTML = '<main></main>';
+    const { out, emit } = collect();
+    await new SiteDriver(document, adapter('chatgpt'), FAST).send('m1', 'sealed', emit);
+    expect(out).toEqual([{ t: 'failed', id: 'm1', reason: expect.stringContaining('Protection paused, nothing was sent') }]);
+  });
+
+  it('no send button: the box is cleared and nothing is sent', async () => {
+    const site = fakeSite('chatgpt', () => 'x');
+    document.querySelector('[data-testid="send-button"]')!.remove();
+    const { out, emit } = collect();
+    await new SiteDriver(document, site.adapter, FAST).send('m1', 'sealed text', emit);
+    expect(out[0]).toMatchObject({ t: 'failed', reason: expect.stringContaining('Nothing was sent') });
+    expect(site.sent).toEqual([]);
+    expect(site.box().textContent).toBe('');
+  });
+
+  it('the box holds something other than the sealed text: nothing is sent', async () => {
+    const site = fakeSite('chatgpt', () => 'x');
+    const box = site.box() as HTMLElement;
+    // a page script that keeps appending (a real value) to the box
+    box.addEventListener('input', () => {
+      if (box.textContent && !box.textContent.includes('LEAK')) box.append(' LEAK');
+    });
+    const { out, emit } = collect();
+    await new SiteDriver(document, site.adapter, FAST).send('m1', 'sealed text', emit);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(site.sent).toEqual([]);
+    expect(out[0]).toMatchObject({ t: 'failed' });
+  });
+
+  it('disabled send button: waits, then fails closed', async () => {
+    const site = fakeSite('chatgpt', () => 'x');
+    (document.querySelector('[data-testid="send-button"]') as HTMLButtonElement).disabled = true;
+    const { out, emit } = collect();
+    await new SiteDriver(document, site.adapter, FAST).send('m1', 'sealed', emit);
+    expect(site.sent).toEqual([]);
+    expect(out[0]).toMatchObject({ t: 'failed' });
+  });
+
+  it('no answer ever appears: reported, not hung', async () => {
+    document.body.innerHTML = '<form><div id="prompt-textarea" contenteditable="true"></div><button data-testid="send-button">s</button></form>';
+    const { out, emit } = collect();
+    await new SiteDriver(document, adapter('chatgpt'), FAST).send('m1', 'sealed', emit);
+    expect(out.map((m) => m.t)).toEqual(['sent', 'failed']);
+  });
+
+  it('one message at a time', async () => {
+    const site = fakeSite('chatgpt', () => 'answer');
+    const d = new SiteDriver(document, site.adapter, FAST);
+    const a = collect();
+    const b = collect();
+    const first = d.send('m1', 'one', a.emit);
+    await d.send('m2', 'two', b.emit);
+    await first;
+    expect(b.out).toEqual([{ t: 'failed', id: 'm2', reason: expect.any(String) }]);
+    expect(site.sent).toEqual(['one']);
+  });
+});
