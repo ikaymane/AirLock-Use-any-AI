@@ -70,7 +70,7 @@ describe('SiteDriver', () => {
   it('no answer ever appears: reported, not hung', async () => {
     document.body.innerHTML = '<form><div id="prompt-textarea" contenteditable="true"></div><button data-testid="send-button">s</button></form>';
     const { out, emit } = collect();
-    await new SiteDriver(document, adapter('chatgpt'), FAST).send('m1', 'sealed', emit);
+    await new SiteDriver(document, adapter('chatgpt'), { ...FAST, firstAnswer: 300 }).send('m1', 'sealed', emit);
     expect(out.map((m) => m.t)).toEqual(['sent', 'failed']);
   });
 

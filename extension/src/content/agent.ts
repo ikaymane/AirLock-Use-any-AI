@@ -23,6 +23,8 @@ export interface ContentRuntime {
   onToggle(cb: () => void): void;
   enabled(): Promise<boolean>;
   onEnabledChange(cb: (enabled: boolean) => void): void;
+  /** Tests only: which events count as the real user's (Chrome: event.isTrusted). */
+  trusted?(e: Event): boolean;
 }
 
 export interface Agent {
@@ -47,6 +49,13 @@ export async function startAgent(win: Window, site: SiteAdapter, rt: ContentRunt
   const emit = (m: ToPanel) => port?.postMessage(m);
   const state = () => driver.state(enabled, win.location.pathname);
   const pushState = (force = false) => {
+    // the page removed our panel: put it back (the guards never left)
+    if (ui && !ui.connected() && enabled) {
+      ui = null;
+      port = null;
+      nonce = null;
+      mount();
+    }
     const s = state();
     const key = JSON.stringify(s);
     ui?.setPaused(!s.ready || !s.enabled);
@@ -113,6 +122,7 @@ export async function startAgent(win: Window, site: SiteAdapter, rt: ContentRunt
   const removeGuards = installGuards(win, site, {
     active: () => enabled,
     ownWrite: () => driver.writing,
+    trusted: rt.trusted,
     onKey: (key) => {
       mount();
       ui?.setOpen(true);

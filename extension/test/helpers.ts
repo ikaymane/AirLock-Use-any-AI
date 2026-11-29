@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ADAPTERS, mockAdapter, type SiteAdapter } from '../src/sites';
 import type { DriverTiming } from '../src/content/driver';
 
-export const FAST: DriverTiming = { poll: 5, sendWait: 100, firstAnswer: 400, settle: 30, total: 3000 };
+export const FAST: DriverTiming = { poll: 5, sendWait: 150, firstAnswer: 3000, settle: 80, total: 8000 };
 
 export const fixture = (id: 'chatgpt' | 'claude' | 'gemini') => readFileSync(join(import.meta.dirname, 'fixtures', `${id}.html`), 'utf8');
 

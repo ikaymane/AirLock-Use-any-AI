@@ -30,6 +30,7 @@ export interface PageUi {
   setOpen(open: boolean): void;
   isOpen(): boolean;
   setPaused(paused: boolean): void;
+  connected(): boolean;
   notice(text: string, opts?: { warn?: boolean; actions?: { label: string; run: () => void; ghost?: boolean }[]; ms?: number }): void;
   destroy(): void;
 }
@@ -77,6 +78,7 @@ export function mountUi(doc: Document, panelUrl: string, label: string): PageUi 
     setOpen,
     isOpen: () => open,
     setPaused: (p) => dot.classList.toggle('paused', p),
+    connected: () => host.isConnected,
     notice(text, o = {}) {
       const n = doc.createElement('div');
       n.className = 'notice' + (o.warn ? ' warn' : '');

@@ -9,6 +9,10 @@ import type { EntityType } from '../types';
 import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { idAfter } from '../../extension/src/sites/types';
+import { parseToContent, parseToPanel } from '../../extension/src/protocol';
+import { sameText } from '../../extension/src/content/textbox';
+import { hitSpans } from '../../extension/src/panel/flow';
 
 const fixturesDir = join(__dirname, 'fixtures');
 
@@ -206,5 +210,28 @@ describe('G. everyday sentences are not names', () => {
   it('a title with a dot still introduces a name', async () => {
     const p = await new AirlockSession(cloud, false).prepare('Please call Dr. Amrani tomorrow.', { useNano: false, policy: null });
     expect(p.sealed).not.toContain('Amrani');
+  });
+});
+
+describe('H. extension regexes are linear (protocol ids, path ids, box text compare, hit spans)', () => {
+  const time = (f: () => unknown) => {
+    const t0 = performance.now();
+    f();
+    return performance.now() - t0;
+  };
+  it('conversation id from a huge hostile path', () => {
+    expect(time(() => idAfter('/c/' + 'a-'.repeat(200_000) + '!', 'c'))).toBeLessThan(500);
+    expect(time(() => idAfter('/' + 'c/'.repeat(100_000), 'c'))).toBeLessThan(500);
+  });
+  it('protocol parsing of huge ids and states', () => {
+    expect(time(() => parseToPanel({ t: 'sent', id: 'a-'.repeat(300_000) + '!' }))).toBeLessThan(500);
+    expect(time(() => parseToPanel({ t: 'state', site: 'chatgpt', label: 'x', conversationId: 'a_'.repeat(300_000), ready: true, missing: [], enabled: true }))).toBeLessThan(500);
+    expect(time(() => parseToContent({ t: 'send', id: 'a'.repeat(400_000), sealed: 'x' }))).toBeLessThan(500);
+  });
+  it('box text comparison on whitespace runs', () => {
+    expect(time(() => sameText(' \n'.repeat(200_000) + 'a', '\t '.repeat(200_000) + 'b'))).toBeLessThan(500);
+  });
+  it('hit spans on a long input with many matches', () => {
+    expect(time(() => hitSpans('ab '.repeat(100_000), [{ value: 'ab', type: 'PERSON' }]))).toBeLessThan(1500);
   });
 });

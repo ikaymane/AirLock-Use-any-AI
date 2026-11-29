@@ -15,6 +15,9 @@ export interface GuardHooks {
   onKey(key: string | undefined): void;
   onMove(text: string, seen: boolean): void;
   onFiles(files: File[]): void;
+  /** Only the real user's input is forwarded (a page script's synthetic events are stopped, never
+   *  moved into our composer). Injectable for tests. */
+  trusted?(e: Event): boolean;
 }
 
 const hasFiles = (dt: DataTransfer | null) => Boolean(dt && (dt.files?.length || Array.from(dt.types ?? []).includes('Files')));
@@ -26,6 +29,7 @@ export function installGuards(win: Window, site: SiteAdapter, h: GuardHooks): ()
     const b = box();
     return Boolean(b && t instanceof Node && (b === t || b.contains(t)));
   };
+  const real = (e: Event) => (h.trusted ? h.trusted(e) : e.isTrusted);
   const halt = (e: Event) => {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -37,7 +41,7 @@ export function installGuards(win: Window, site: SiteAdapter, h: GuardHooks): ()
     // Enter in an empty site box: nothing to protect, but keep the user in our composer too
     if (printable || e.key === 'Enter' || e.key === 'Tab') {
       halt(e);
-      h.onKey(printable ? e.key : undefined);
+      if (real(e)) h.onKey(printable ? e.key : undefined);
     }
   };
 
@@ -46,6 +50,7 @@ export function installGuards(win: Window, site: SiteAdapter, h: GuardHooks): ()
     const files = Array.from(e.clipboardData?.files ?? []);
     if (!inBox(e.target) && !files.length) return;
     halt(e);
+    if (!real(e)) return;
     if (files.length) h.onFiles(files);
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (text) h.onMove(text, false);
@@ -61,19 +66,21 @@ export function installGuards(win: Window, site: SiteAdapter, h: GuardHooks): ()
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length) {
       halt(e);
+      // files are offered, never attached without the user's click in the panel
       h.onFiles(files);
       return;
     }
     const text = e.dataTransfer?.getData('text/plain');
     if (text && inBox(e.target)) {
       halt(e);
-      h.onMove(text, false);
+      if (real(e)) h.onMove(text, false);
     }
   };
 
   // last line: text that reached the box anyway (IME, autocomplete, dictation, a script)
   const onInput = (e: Event) => {
-    if (!h.active() || h.ownWrite() || !inBox(e.target)) return;
+    // a page script writing into its own box is not the user: nothing of theirs to protect
+    if (!h.active() || h.ownWrite() || !inBox(e.target) || !real(e)) return;
     const b = box();
     if (!b) return;
     const text = readTextbox(b);
