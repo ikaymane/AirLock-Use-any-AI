@@ -269,7 +269,7 @@ export function Landing({ onEnter, onChat }: { onEnter: () => void; onChat: () =
             <span className="dimmed">Keep every secret.</span>
           </h1>
           <p className="lede rise" style={{ animationDelay: '240ms' }}>
-            Airlock is the on-device security layer between your company and generative AI. Private data is sealed on your device. Only realistic fakes reach the cloud. The real answer comes back to you.
+            Airlock is the on-device security layer between your company and generative AI. Private data is sealed on your device. Only realistic fakes reach the cloud. The real answer comes back to you. PDF, Office files, scans and emails too: what your eye cannot see stays behind.
           </p>
           <div className="cta rise" style={{ animationDelay: '320ms' }}>
             <button className="sbtn white" onClick={onChat}>

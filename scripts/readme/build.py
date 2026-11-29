@@ -260,9 +260,9 @@ if '--loops' in sys.argv:
         open(lst, 'w').write(chr(10).join(rows))
         webp(['-f', 'concat', '-safe', '0', '-i', lst], out, fps, q, f'scale={width}:-1:flags=lanczos')
     U = f'{FILM}/public/ui'; seq = lambda d, dt: [(f, dt) for f in sorted(glob.glob(f'{U}/{d}/*.png'))]
-    st = seq('stream', .14); loop([(f'{U}/chat-typed.png', 1.6)] + st[:-1] + [(st[-1][0], 2.2), (f'{U}/chat-left.png', 4.0)], 'loop-seal.webp')
-    x = seq('xray', .12); loop(x[:-1] + [(x[-1][0], 3.6)], 'loop-xray.webp')
-    g = seq('gate', .12); loop(g[:-1] + [(g[-1][0], 3.2)], 'loop-gate.webp')
+    st = seq('stream', .14); loop([(f'{U}/chat-typed.png', 1.6)] + st[:-1] + [(st[-1][0], 2.2), (f'{U}/chat-left.png', 4.0)], 'loop-seal.webp', 72)
+    x = seq('xray', .12); loop(x[:-1] + [(x[-1][0], 3.6)], 'loop-xray.webp', 72)
+    g = seq('gate', .12); loop(g[:-1] + [(g[-1][0], 3.2)], 'loop-gate.webp', 72)
     webp(['-framerate', '30', '-i', f'{FILM}/public/3d/section/%05d.jpg'], 'hero-dark.webp', 18, 64, 'scale=1400:-1:flags=lanczos')
     ff('-i', f'{FILM}/public/3d/section/00075.jpg', '-vf', 'scale=1400:-1', os.path.join(OUT, 'hero-dark.png'))
     if os.path.exists(f'{FILM}/public/3d/sectionlight/00179.png'):
