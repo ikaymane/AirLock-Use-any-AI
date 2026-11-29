@@ -1,0 +1,155 @@
+1
+00:00:03,200 --> 00:00:04,448
+One line.
+
+2
+00:00:04,678 --> 00:00:08,322
+A name. A bank account. A diagnosis.
+
+3
+00:00:12,100 --> 00:00:15,727
+You press enter, and it belongs to someone else.
+
+4
+00:00:17,107 --> 00:00:19,936
+So companies do the only safe thing.
+
+5
+00:00:21,207 --> 00:00:22,549
+They say no.
+
+6
+00:00:26,207 --> 00:00:28,087
+There is another way out.
+
+7
+00:00:30,107 --> 00:00:31,617
+This is Airlock.
+
+8
+00:00:36,707 --> 00:00:37,943
+On your device,
+
+9
+00:00:37,823 --> 00:00:41,886
+it finds what is private, and trades it for a double.
+
+10
+00:00:42,166 --> 00:00:45,035
+Name for name. Number for number.
+
+11
+00:00:45,315 --> 00:00:48,445
+The same kind of thing, belonging to no one.
+
+12
+00:00:48,825 --> 00:00:51,870
+Only the doubles go through the outer door.
+
+13
+00:00:53,407 --> 00:00:57,762
+The cloud does the thinking, on people who do not exist.
+
+14
+00:00:59,207 --> 00:01:03,302
+The answer comes home, and only then becomes real.
+
+15
+00:01:07,507 --> 00:01:09,842
+It reads a file the way you do.
+
+16
+00:01:10,607 --> 00:01:13,126
+A name under a black box.
+
+17
+00:01:13,006 --> 00:01:15,621
+White text on white paper.
+
+18
+00:01:15,501 --> 00:01:17,157
+A hidden column.
+
+19
+00:01:18,207 --> 00:01:21,307
+If it is hidden from you, it stays hidden.
+
+20
+00:01:26,407 --> 00:01:29,235
+Data hides in other ways too.
+
+21
+00:01:29,115 --> 00:01:29,981
+In code.
+
+22
+00:01:29,861 --> 00:01:31,008
+In numbers.
+
+23
+00:01:30,888 --> 00:01:32,969
+One letter at a time.
+
+24
+00:01:33,349 --> 00:01:37,444
+We tried thirty disguises. Twenty-two got through.
+
+25
+00:01:38,407 --> 00:01:39,908
+Then, none did.
+
+26
+00:01:43,307 --> 00:01:45,930
+We attacked it fifty-three ways.
+
+27
+00:01:45,810 --> 00:01:48,589
+The rules alone stopped fifty-two.
+
+28
+00:01:49,407 --> 00:01:52,145
+On documents we never tuned on,
+
+29
+00:01:52,025 --> 00:01:59,408
+with Gemini Nano, it went from eighty percent of private values found, to ninety-four.
+
+30
+00:01:59,788 --> 00:02:02,269
+And we publish what it still misses.
+
+31
+00:02:04,849 --> 00:02:08,476
+Six of the seven steps never leave your machine.
+
+32
+00:02:09,049 --> 00:02:15,529
+Firebase AI Logic runs both sides: Gemini Nano on your device,
+
+33
+00:02:15,409 --> 00:02:17,580
+Gemini in the cloud.
+
+34
+00:02:17,960 --> 00:02:20,211
+With Nano, it sees further.
+
+35
+00:02:20,091 --> 00:02:22,895
+Without it, it still protects you.
+
+36
+00:02:22,775 --> 00:02:27,473
+And it never falls back to the cloud with your real words.
+
+37
+00:02:30,853 --> 00:02:32,416
+Use any AI.
+
+38
+00:02:33,253 --> 00:02:35,007
+Keep every secret.
+
+39
+00:02:36,053 --> 00:02:37,563
+This is Airlock.

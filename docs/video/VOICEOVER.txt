@@ -1,0 +1,72 @@
+# Voice-over, paste-ready (ElevenLabs or any voice)
+
+Voice: calm, warm, close, dry, about 145 words a minute. One file per line, named like the id, into film/audio/raw/<your voice>/, then `npm run retime -- <your voice>` and `python scripts/mix.py`.
+
+[s1a] One line.
+[s1b] A name. A bank account. A diagnosis.
+[s2] You press enter, and it belongs to someone else.
+[s3a] So companies do the only safe thing.
+[s3b] They say no.
+[s4a] There is another way out.
+[s4b] This is Airlock.
+[s5a] On your device, it finds what is private, and trades it for a double.
+[s5a2] Name for name. Number for number.
+[s5b] The same kind of thing, belonging to no one.
+[s5c] Only the doubles go through the outer door.
+[s5d] The cloud does the thinking, on people who do not exist.
+[s5e] The answer comes home, and only then becomes real.
+[s6a] It reads a file the way you do.
+[s6b] A name under a black box. White text on white paper. A hidden column.
+[s6c] If it is hidden from you, it stays hidden.
+[s7a] Data hides in other ways too. In code. In numbers. One letter at a time.
+[s7b] We tried thirty disguises. Twenty-two got through.
+[s7c] Then, none did.
+[s8a] We attacked it fifty-three ways. The rules alone stopped fifty-two.
+[s8b] On documents we never tuned on, with Gemini Nano, it went from eighty percent of private values found, to ninety-four.
+[s8c] And we publish what it still misses.
+[s9a] Six of the seven steps never leave your machine.
+[s9b] Firebase AI Logic runs both sides: Gemini Nano on your device, Gemini in the cloud.
+[s9c] With Nano, it sees further. Without it, it still protects you. And it never falls back to the cloud with your real words.
+[s10a] Use any AI.
+[s10b] Keep every secret.
+[s10c] This is Airlock.
+
+Whole text to paste at once:
+
+One line.
+A name. A bank account. A diagnosis.
+
+You press enter, and it belongs to someone else.
+
+So companies do the only safe thing.
+They say no.
+
+There is another way out.
+This is Airlock.
+
+On your device, it finds what is private, and trades it for a double.
+Name for name. Number for number.
+The same kind of thing, belonging to no one.
+Only the doubles go through the outer door.
+The cloud does the thinking, on people who do not exist.
+The answer comes home, and only then becomes real.
+
+It reads a file the way you do.
+A name under a black box. White text on white paper. A hidden column.
+If it is hidden from you, it stays hidden.
+
+Data hides in other ways too. In code. In numbers. One letter at a time.
+We tried thirty disguises. Twenty-two got through.
+Then, none did.
+
+We attacked it fifty-three ways. The rules alone stopped fifty-two.
+On documents we never tuned on, with Gemini Nano, it went from eighty percent of private values found, to ninety-four.
+And we publish what it still misses.
+
+Six of the seven steps never leave your machine.
+Firebase AI Logic runs both sides: Gemini Nano on your device, Gemini in the cloud.
+With Nano, it sees further. Without it, it still protects you. And it never falls back to the cloud with your real words.
+
+Use any AI.
+Keep every secret.
+This is Airlock.
