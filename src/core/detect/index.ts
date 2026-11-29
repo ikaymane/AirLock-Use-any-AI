@@ -3,6 +3,7 @@ import { detectRules } from './rules';
 import { detectNames } from './names';
 import { detectPolicy, localeOptions, type PolicyPack } from './policy';
 import { detectNano } from './nano';
+import { escapeMask } from './decode';
 
 // ORG before PERSON: an organisation span ends in a legal/sector suffix ("Lakeside Family Clinic"),
 // so when the capitalised-words name heuristic claims the exact same span, the suffix is the better signal
@@ -39,6 +40,8 @@ const EDGE_TRIM: EntityType[] = ['PHONE', 'CARD', 'IBAN', 'IP', 'NATIONAL_ID', '
  */
 export function widenToWords(text: string, spans: Span[]): Span[] {
   let changed = false;
+  // "\\nOdile" in JSON: the "n" belongs to the escape, not to the name
+  const mask = spans.length ? escapeMask(text) : null;
   const out = spans.map((s) => {
     if (s.source === 'manual') return s;
     let a = s.start;
@@ -57,11 +60,11 @@ export function widenToWords(text: string, spans: Span[]): Span[] {
     if (text[a] === '+' && a > 0 && WORD_CH.test(text[a - 1])) a++;
     const trimmed = a !== s.start || b !== s.end;
     if (trimmed) s = { ...s, start: a, end: b, value: text.slice(a, b) };
-    while (a > 0 && s.start - a < MAX_WIDEN && WORD_CH.test(text[a - 1])) a--;
-    while (b < text.length && b - s.end < MAX_WIDEN && WORD_CH.test(text[b])) b++;
+    while (a > 0 && s.start - a < MAX_WIDEN && WORD_CH.test(text[a - 1]) && !mask?.[a - 1]) a--;
+    while (b < text.length && b - s.end < MAX_WIDEN && WORD_CH.test(text[b]) && !mask?.[b]) b++;
     if (trimmed) changed = true;
     if (a === s.start && b === s.end) return s;
-    if ((a > 0 && WORD_CH.test(text[a - 1])) || (b < text.length && WORD_CH.test(text[b]))) return s; // a run too long to be one value
+    if ((a > 0 && WORD_CH.test(text[a - 1]) && !mask?.[a - 1]) || (b < text.length && WORD_CH.test(text[b]) && !mask?.[b])) return s; // a run too long to be one value
     changed = true;
     const left = text.slice(a, s.start);
     const right = text.slice(s.end, b);

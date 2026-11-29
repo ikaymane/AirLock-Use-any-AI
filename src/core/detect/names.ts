@@ -163,6 +163,14 @@ function detectNamesRaw(text: string): Span[] {
     push(m.index!, text.slice(m.index!, end), parts ? 0.75 : 0.65);
   }
 
+  // 7) the same list in capitals ("ODILE MARCHAND" in a title or a form): only with a surname in capitals
+  for (const m of text.matchAll(/(?<![\p{L}\p{N}_@./-])(\p{Lu}{3,20})(?:-(\p{Lu}{2,20}))?(?=[ ](\p{Lu}{2,30}(?:[-'’]\p{Lu}{2,30})?)(?![\p{L}\p{N}_@]))/gu)) {
+    const first = m[1][0] + m[1].slice(1).toLowerCase();
+    const last = m[3][0] + m[3].slice(1).toLowerCase();
+    if (!FIRST_NAME_SET.has(first) || AMBIGUOUS_FIRST.has(first) || STOP.has(first) || STOP.has(last) || NOT_A_NAME.has(last) || m[3].length < 3) continue;
+    push(m.index!, `${m[0]} ${m[3]}`, 0.7);
+  }
+
   // 5) lowercase known names ("tell rachid that..."), chat style. Skipped when the name is also a word.
   for (const m of text.matchAll(/(?<![\p{L}])[a-zà-öø-ÿ][a-zà-öø-ÿ'’-]{3,}(?![\p{L}])/gu)) {
     const w = m[0].toLowerCase();

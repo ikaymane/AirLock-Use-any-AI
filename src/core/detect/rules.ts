@@ -6,6 +6,8 @@
 // start at the beginning of a run, and repetitions are bounded. The red-team suite enforces it.
 import type { EntityType, Span } from '../../types';
 import { onNormalized } from './normalize';
+import { findBlobs } from './decode';
+import { detectNames } from './names';
 import { detectLocales, type LocaleOptions } from './locales';
 import { detectFields } from './fields';
 import { detectShapes } from './shapes';
@@ -213,7 +215,6 @@ const RAW_FINDERS: Finder[] = [
   regexFinder(IPV6, 'IP', { validate: ipv6Valid, confidence: 0.85 }),
   regexFinder(DATE, 'DATE', { confidence: 0.7 }),
   findSpelledDigits,
-  findEncodedPayloads,
 ];
 
 // ---------- spelled-out digits: "zero six one two ..." / "zéro six douze ..." ----------
@@ -252,57 +253,44 @@ function findSpelledDigits(text: string): Span[] {
   return out.filter((s) => /[\p{L}]/u.test(s.value));
 }
 
-// ---------- base64 / hex wrapped data: decode, rescan, flag the wrapper ----------
-const MAX_DECODE = 64 * 1024;
-
-function decodeHex(h: string): string {
-  let s = '';
-  for (let i = 0; i + 1 < h.length; i += 2) s += String.fromCharCode(parseInt(h.slice(i, i + 2), 16));
-  return s;
-}
-
-function findEncodedPayloads(text: string): Span[] {
+// ---------- encoded blocks (base64, hex, character codes…): decode, rescan, flag the wrapper ----------
+/** A block that says something sensitive, or a long one nothing here can read (a file, a key), never leaves. */
+function findEncoded(text: string, locale: LocaleOptions, depth: number): Span[] {
   const out: Span[] = [];
-  const inner = (decoded: string) => {
-    if (!/^[\x20-\x7E\s]+$/.test(decoded)) return null;
-    const hits = RAW_FINDERS.filter((f) => f !== findEncodedPayloads).flatMap((f) => f(decoded));
-    return hits.length ? hits.sort((a, b) => b.confidence - a.confidence)[0] : null;
+  // a short block that is just an email stays an email; any other is a secret as a whole
+  const says = (t: string): EntityType | null => {
+    const hits = detectAll(t, locale, depth + 1).filter((x) => x.type !== 'DATE' && x.type !== 'MONEY');
+    if (!hits.length) return detectNames(t).some((x) => x.confidence >= 0.65) ? 'SECRET' : null;
+    return t.length <= 64 && hits.every((x) => x.type === 'EMAIL') ? 'EMAIL' : 'SECRET';
   };
-  for (const m of text.matchAll(/(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])/g)) {
-    if (m[0].length > MAX_DECODE || m[0].length % 4 === 1) continue;
-    let decoded = '';
-    try {
-      decoded = atob(m[0].padEnd(Math.ceil(m[0].length / 4) * 4, '='));
-    } catch {
-      continue;
-    }
-    const top = inner(decoded);
-    if (top) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.9));
+  for (const b of findBlobs(text)) {
+    const type = b.text ? says(b.text) : b.opaque ? 'SECRET' : null;
+    if (type) out.push(span(b.start, b.end, type, text, 0.9));
   }
   // base64 split into pieces ("Y29udGFjdDogZm F0aW1hQGNvcnAubWE="): rejoin up to 8 fragments
   for (const m of text.matchAll(/(?<![A-Za-z0-9+/=])(?:[A-Za-z0-9+/]{4,}\s{1,3}){1,7}[A-Za-z0-9+/]{2,}={0,2}(?![A-Za-z0-9+/=])/g)) {
     const joined = m[0].replace(/\s+/g, '');
-    if (joined.length < 16 || joined.length > MAX_DECODE || joined.length % 4 === 1 || !/\d|[+/=]/.test(joined)) continue;
-    let decoded = '';
-    try {
-      decoded = atob(joined.padEnd(Math.ceil(joined.length / 4) * 4, '='));
-    } catch {
-      continue;
-    }
-    const top = inner(decoded);
-    if (top && !out.some((o) => o.start <= m.index! && o.end >= m.index! + m[0].length)) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.85));
-  }
-  for (const m of text.matchAll(/(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}){8,}(?![0-9A-Fa-f])/g)) {
-    if (m[0].length > MAX_DECODE) continue;
-    const top = inner(decodeHex(m[0]));
-    if (top) out.push(span(m.index!, m.index! + m[0].length, top.type, text, 0.9));
+    if (joined.length < 16 || joined.length % 4 === 1 || !/\d|[+/=]/.test(joined)) continue;
+    const t = findBlobs(joined).find((b) => b.start === 0 && b.end === joined.length)?.text;
+    if (t && /^[\x20-\x7E\s]+$/.test(t) && says(t) && !out.some((o) => o.start <= m.index! && o.end >= m.index! + m[0].length)) out.push(span(m.index!, m.index! + m[0].length, 'SECRET', text, 0.85));
   }
   return out;
 }
 
-export const RULE_FINDERS = RAW_FINDERS;
+const MAX_NESTING = 2; // base64 of base64
 
-/** All rule detectors (ours + the locale packs), run on normalized text (invisible chars, homoglyphs, exotic digits). */
+function detectAll(text: string, locale: LocaleOptions, depth: number): Span[] {
+  return onNormalized(text, (t) => [
+    ...RAW_FINDERS.flatMap((f) => f(t)),
+    ...detectLocales(t, locale),
+    ...detectFields(t, locale),
+    ...detectShapes(t),
+    ...detectTables(t, locale),
+    ...(depth <= MAX_NESTING ? findEncoded(t, locale, depth) : []),
+  ]);
+}
+
+/** All rule detectors (ours + the locale packs), run on what the text says: normalized, escapes and blocks decoded. */
 export function detectRules(text: string, locale: LocaleOptions = {}): Span[] {
-  return onNormalized(text, (t) => [...RAW_FINDERS.flatMap((f) => f(t)), ...detectLocales(t, locale), ...detectFields(t, locale), ...detectShapes(t), ...detectTables(t, locale)]);
+  return detectAll(text, locale, 0);
 }

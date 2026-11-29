@@ -10,6 +10,7 @@ import { detectRules } from './detect/rules';
 import { detectNames, isStopWord, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
 import { detectPolicy, localeOptions, type PolicyPack } from './detect/policy';
 import { detectNano } from './detect/nano';
+import { decodedViews } from './detect/decode';
 import { keyOf, flexiblePattern } from './vault';
 
 export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[] }): Promise<GateResult> {
@@ -21,12 +22,14 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   // Lock 1: every real value in the vault, matched separator-insensitively, must be gone
   let withoutFakes = sealed;
   for (const f of [...fakes].sort((a, b) => b.length - a.length)) withoutFakes = withoutFakes.split(f).join(' ');
+  // ...nor be readable once decoded (entities, escapes, base64…)
+  const views = [withoutFakes, ...decodedViews(withoutFakes)];
   const leaked: string[] = [];
   const hits: NonNullable<GateResult['hits']> = [];
   for (const e of vault.entries.values()) {
     if (e.real.length < 3) continue;
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${flexiblePattern(e.real, e.type)})(?![\\p{L}\\p{N}])`, e.type === 'PERSON' ? 'u' : 'iu');
-    if (re.test(withoutFakes)) (leaked.push(e.real), hits.push({ value: e.real, type: e.type }));
+    if (views.some((v) => re.test(v))) (leaked.push(e.real), hits.push({ value: e.real, type: e.type }));
   }
   checks.push({
     name: 'No real value left',

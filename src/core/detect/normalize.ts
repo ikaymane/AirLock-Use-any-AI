@@ -4,6 +4,7 @@
 // Detectors run on a normalized copy; every match is mapped back to the ORIGINAL offsets, so
 // sealing replaces exactly what the user typed (invisible characters included).
 import type { Span } from '../../types';
+import { decodeEscapes } from './decode';
 
 /** Characters with no visible glyph that can be slipped inside a value. */
 export const INVISIBLE =
@@ -62,8 +63,24 @@ export function normalizeString(s: string): string {
   return needsNormalizing(s) ? normalize(s).text : s;
 }
 
-/** Run a detector on the normalized text and map its spans back onto the original. */
+/**
+ * Run a detector on what the text says: normalized, and (second pass) with its escapes decoded
+ * ("odile&#64;x.fr", "odile\\u0040x.fr"). Spans come back in the original's offsets.
+ */
 export function onNormalized(text: string, detector: (t: string) => Span[]): Span[] {
+  const plain = onPlain(text, detector);
+  const d = decodeEscapes(text);
+  if (!d || d.text === text) return plain;
+  for (const s of onPlain(d.text, detector)) {
+    if (s.end <= s.start || s.start >= d.start.length) continue;
+    const start = d.start[s.start];
+    const end = d.end[Math.min(s.end, d.end.length) - 1];
+    plain.push({ ...s, start, end, value: text.slice(start, end) });
+  }
+  return plain;
+}
+
+function onPlain(text: string, detector: (t: string) => Span[]): Span[] {
   if (!needsNormalizing(text)) return detector(text);
   const n = normalize(text);
   if (n.text === text) return detector(text);
