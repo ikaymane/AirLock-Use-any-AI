@@ -244,9 +244,38 @@ def formats():
         s.add(f'<g transform="translate({cx} {cy})"><g class="o" style="animation-delay:-{i * .4:.1f}s">{g}<ellipse cx="0" cy="-12" rx="18" ry="10.4" fill="none" stroke="{t["accent"] if i not in (1, 11) else t["amber"]}" stroke-width="2"/></g></g>', s.text(cx, cy + 62, n, 18, '#cdd6e2', 500, a='middle'))
     s.save('formats.svg')
 
+# ---------- team: black aluminium cards ----------
+def metal(s, w, h, r, i=0):
+    # anodised plate: dark body, brushed grain, light from the top left, a polished cut edge
+    s.defs.append(f'<linearGradient id="mb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b2d30"/><stop offset=".42" stop-color="#17181a"/><stop offset="1" stop-color="#0c0d0e"/></linearGradient><linearGradient id="me" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3e6ea"/><stop offset=".22" stop-color="#5d6167"/><stop offset=".55" stop-color="#2c2e31"/><stop offset=".82" stop-color="#6b7077"/><stop offset="1" stop-color="#b4b9c0"/></linearGradient><linearGradient id="mi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="ms" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="mt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b3b8bf"/></linearGradient><filter id="mg" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".004 .75" numOctaves="3" seed="{7 + i}"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .5 .5 0 0 -.36"/></filter><clipPath id="mc"><rect x="3" y="3" width="{w - 6}" height="{h - 6}" rx="{r}"/></clipPath>')
+    s.css += f'.ms{{animation:ms 11s {i * 1.6:.1f}s ease-in-out infinite}}@keyframes ms{{0%,50%{{transform:translateX(-{w}px)}}100%{{transform:translateX({w * 1.5:.0f}px)}}}}'
+    s.add(f'<g clip-path="url(#mc)"><rect width="{w}" height="{h}" fill="url(#mb)"/><rect width="{w}" height="{h}" filter="url(#mg)" opacity=".2"/><g class="ms" style="transform:translateX(-{w}px)"><rect x="0" y="-20" width="{w * .42:.0f}" height="{h + 40}" fill="url(#ms)" transform="skewX(-20)"/></g></g>',
+          f'<rect x="4.6" y="4.6" width="{w - 9.2}" height="{h - 9.2}" rx="{r - 1.4}" fill="none" stroke="url(#mi)" stroke-width="1.4"/><rect x="3" y="3" width="{w - 6}" height="{h - 6}" rx="{r}" fill="none" stroke="url(#me)" stroke-width="1.8"/>')
+def cut(s, x, y, t, size, fill='#c9cdd3', w=400, **k):  # laser engraving: a dark lip above the bright cut
+    return s.text(x, y - 1.2, t, size, '#000', w, attr='opacity=".7"', **k) + s.text(x, y, t, size, fill, w, **k)
+def mark(x, y, k, col, sw=3.2, extra=''):
+    return f'<g transform="translate({x} {y}) scale({k})" {extra}><g fill="none" stroke="{col}" stroke-width="{sw}" stroke-linejoin="round"><rect x="2.1" y="2.1" width="27.8" height="27.8" rx="6.5"/><path d="M10.5 24V15.5a5.5 5.5 0 0 1 11 0V24"/></g><circle cx="16" cy="18.5" r="2.1" fill="{col}"/></g>'
+TEAM = [('aymane', 'Aymane', '@ikaymane', [('Built', ['Web app, architecture, UI']), ('Security', ['Vault and twins, double lock,', 'document readers, Gemini Nano'])]),
+        ('nassime', 'Nassime', '@Nassimegha', [('Built', ['Chrome extension']), ('Security', ['Six country packs, checksums,', '42-text test corpus'])])]
+def team():
+    W, H = 600, 378  # the proportions of a bank card
+    for i, (k, nm, at, rows) in enumerate(TEAM):
+        s = Svg(W, H, f'{nm}, {at}. ' + ' '.join(f'{a}: {" ".join(b)}.' for a, b in rows)); metal(s, W, H, 24, i)
+        s.add(mark(40, 37, 1.25, '#000', extra='opacity=".7"'), mark(40, 38.4, 1.25, '#d5d9de'), cut(s, 92, 66.5, 'Airlock', 26, '#d5d9de', 600, track=-.04), cut(s, W - 42, 65, at, 20, '#9aa0a8', 400, a='end'))
+        s.add(cut(s, 39, 200, nm, 64, 'url(#mt)', 600, track=-.045)); y = 262
+        for a, ls in rows:
+            s.add(cut(s, 42, y, a, 22, '#8d939b', 400))
+            for l in ls: s.add(cut(s, 160, y, l, 22, '#dfe2e6', 500)); y += 30
+            y += 8
+        s.save(f'team-{k}.svg')
+    W, H = 1216, 132
+    s = Svg(W, H, 'Apache License 2.0. Use it, change it, share it. Geist typeface by Vercel, OFL.'); metal(s, W, H, 24, 2)
+    s.add(cut(s, 42, 80, 'Apache 2.0', 42, 'url(#mt)', 600, track=-.04), cut(s, 312, 76, 'Use it, change it, share it.', 24, '#dfe2e6', 500), cut(s, W - 42, 76, 'Geist by Vercel, OFL', 22, '#9aa0a8', 400, a='end'))
+    s.save('licence.svg')
+
 for t, sfx in ((DARK, 'dark'), (LIGHT, 'light')):
     lockup(t, f'lockup-{sfx}.svg'); pipeline(t, f'pipeline-{sfx}.svg'); arch(t, f'architecture-{sfx}.svg')
-cards(); proof(); before_after(); formats()
+cards(); proof(); before_after(); formats(); team()
 
 if '--loops' in sys.argv:
     FILM = os.environ.get('AIRLOCK_FILM', os.path.join(ROOT, '..', 'Airlock-video', 'film'))
