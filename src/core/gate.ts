@@ -7,13 +7,14 @@
 import type { GateResult, EntityType, Span } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
-import { detectNames, isStopWord, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
+import { detectNames, isStopWord, lookupFirstName, lookupLastName, suggestNamePairs, isBesideName, unknownHalf } from './detect/names';
 import { detectPolicy, localeOptions, type PolicyPack } from './detect/policy';
-import { detectNano } from './detect/nano';
+import { detectNano, isEverydayWord } from './detect/nano';
 import { decodedViews } from './detect/decode';
 import { keyOf, flexiblePattern } from './vault';
+import { escapeRe } from './detect/names';
 
-export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[]; second?: Span[] }): Promise<GateResult> {
+export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[]; second?: Span[]; keep?: string[] }): Promise<GateResult> {
   const checks: GateResult['checks'] = [];
   const suggestions: GateResult['suggestions'] = [];
   const fakes = vault.allFakes();
@@ -23,6 +24,11 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   // of their own text ("Feniq Quorewen"). The mixture is in no text, so protecting it changed nothing.
   const asTyped = (v: string) => (fakes.some((f) => v.toLowerCase().includes(f.toLowerCase())) ? vault.restore(v).text : v);
 
+  // An illness the user chose to keep readable, for this chat only: never anything but an illness
+  const keep = (opts.keep ?? []).map((k) => k.toLowerCase());
+  // ("diabetes" is part of the kept "type 2 diabetes")
+  const kept = (v: string) => keep.some((k) => k.includes(v.toLowerCase()));
+
   // Lock 1: every real value in the vault, matched separator-insensitively, must be gone
   let withoutFakes = sealed;
   for (const f of [...fakes].sort((a, b) => b.length - a.length)) withoutFakes = withoutFakes.split(f).join(' ');
@@ -31,7 +37,7 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   const leaked: string[] = [];
   const hits: NonNullable<GateResult['hits']> = [];
   for (const e of vault.entries.values()) {
-    if (e.real.length < 3) continue;
+    if (e.real.length < 3 || (e.type === 'HEALTH' && kept(e.real))) continue;
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${flexiblePattern(e.real, e.type)})(?![\\p{L}\\p{N}])`, e.type === 'PERSON' ? 'u' : 'iu');
     if (views.some((v) => re.test(v))) (leaked.push(e.real), hits.push({ value: e.real, type: e.type }));
   }
@@ -69,7 +75,7 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   const excused = (s: { start: number; end: number; type: EntityType }) =>
     insideFake(s) ||
     (overlapsFake(s) && (outsideFakes(s).replace(/[^\p{L}\p{N}]/gu, '').length < 3 || (s.type === 'PERSON' && onlyFormWords(s))));
-  const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !excused(s) && s.type !== 'DATE');
+  const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !excused(s) && s.type !== 'DATE' && !(s.type === 'HEALTH' && kept(s.value)));
   for (const s of rescans) hits.push({ value: asTyped(s.value), type: s.type });
   checks.push({
     name: 'Rules re-scan clean',
@@ -80,9 +86,29 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   // Soft check: names heuristic (suggest, don't block: higher false-positive rate).
   // A name-shaped hit that touches one of our fakes ("Herr Emma", "Manager Sarah", "Walker's") is the
   // fake plus a title or cue word: it is only kept when what sticks out is itself a known name.
-  const ignored = new Set((opts.ignored ?? []).map((i) => i.toLowerCase()));
+  const ignored = new Set([...(opts.ignored ?? []), ...keep].map((i) => i.toLowerCase()));
   const isIgnored = (v: string) => ignored.has(v.toLowerCase()) || ignored.has(asTyped(v).toLowerCase());
+  // Half of a name is sealed and the word beside it is in no list ("Ulbett <twin>"): it would leave next to a twin
+  const halves: { start: number; end: number }[] = [];
+  const oneWord = [...new Set([...vault.entries.values()].filter((e) => e.type === 'PERSON').flatMap((e) => [e.fake, ...Object.keys(e.forms ?? {})]))].filter((f) => /^\p{Lu}[\p{L}'’-]+$/u.test(f));
+  if (oneWord.length) {
+    const longer = fakeRanges.filter(([a, b]) => /\s/.test(sealed.slice(a, b)));
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${oneWord.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+    for (const m of sealed.matchAll(re)) {
+      const at: [number, number] = [m.index!, m.index! + m[0].length];
+      if (longer.some(([a, b]) => at[0] < b && a < at[1])) continue;
+      for (const h of unknownHalf(sealed, at, isEverydayWord)) {
+        const side = { start: h.start === at[0] ? at[1] + 1 : h.start, end: h.start === at[0] ? h.end : at[0] - 1 };
+        if (overlapsFake(side) || isIgnored(h.word)) continue;
+        halves.push(side);
+        const text = asTyped(sealed.slice(h.start, h.end));
+        if (!isIgnored(text)) suggestions.push({ text, type: 'PERSON', by: 'rule' });
+      }
+    }
+  }
   for (const s of [...detectNames(sealed), ...suggestNamePairs(sealed)].filter((s) => !insideFake(s))) {
+    // "Then Ulbett" when "Ulbett <twin>" is already asked about: the first word is no part of a name
+    if (halves.some((h) => s.start < h.end && h.start < s.end) && isBesideName(s.value.split(' ')[0])) continue;
     if (isFake(s.value, 'PERSON') || isIgnored(s.value)) continue;
     if (overlapsFake(s) && !(outsideFakes(s).match(/\p{L}[\p{L}'’-]*/gu) ?? []).some((w) => lookupFirstName(w) || lookupLastName(w))) continue;
     suggestions.push({ text: asTyped(s.value), type: 'PERSON', by: 'rule' });

@@ -193,7 +193,7 @@
 /* ---------- main column ---------- */
 .cl-main { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .cl-top {
-  display: flex; align-items: center; gap: 12px; padding: 0 22px; height: 60px; border-bottom: 1px solid var(--c-line);
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 22px; height: 60px; border-bottom: 1px solid var(--c-line);
   background: color-mix(in srgb, var(--c-bg) 82%, transparent); backdrop-filter: blur(10px);
 }
 .cl-model { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -502,7 +502,7 @@
 .cl-menu { transform-origin: top right; animation: cl-pop 0.16s var(--ease) both; }
 
 /* header title, jump button, toast, modal */
-.cl-top-title { display: inline; animation: cl-fade 0.3s var(--ease) both; }
+.cl-top-title { animation: cl-fade 0.3s var(--ease) both; }
 .cl-jump { animation: cl-rise-x 0.24s var(--ease) both; }
 .cl-modal-scrim { animation: cl-fade 0.18s var(--ease) both; }
 .cl-modal { animation: cl-pop 0.22s var(--ease) both; }
@@ -551,3 +551,9 @@
 .cl-mode:hover { color: var(--c-accent); }
 .cl-sealed-imgs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px; }
 .cl-sealed-imgs img { max-width: 220px; max-height: 220px; border-radius: 4px; border: 1px solid var(--c-line); }
+
+/* an illness in the message: said before sending, never a stop */
+.cl-health { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 0 4px 8px; font-size: 13px; color: var(--c-muted); animation: cl-rise 0.24s var(--ease) both; }
+.cl-health b { font-weight: 600; color: var(--c-text); overflow-wrap: anywhere; }
+.cl-health .cl-link-btn { flex: none; min-height: 24px; }
+@media (prefers-reduced-motion: reduce) { .cl-health { animation: none; } }

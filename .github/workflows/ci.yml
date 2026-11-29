@@ -30,3 +30,20 @@ jobs:
       - run: npx vitest run
       # no Firebase keys here: the on-device half is built and tested without them
       - run: npm run build
+
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx tsc --noEmit -p e2e
+      # the app in a real browser; every call to Google is answered by the tests, no key is needed
+      - run: npm run e2e

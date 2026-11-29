@@ -169,8 +169,11 @@ describe('F. ChatLock hardening (found driving the app)', () => {
     const last = flat(s.vault.lookup('Moreau', 'PERSON')!.fake);
     const email = s.vault.lookup('julien.moreau@example.net', 'EMAIL')!.fake;
     expect(email, s.vault.lookup('Julien Moreau', 'PERSON')!.fake).toBe(`${first}.${last}@example.com`);
-    const q = await new AirlockSession(cloud, false).prepare('Julien wrote from julien.moreau@x.fr', { useNano: false, policy: null });
-    expect(q.sealed.toLowerCase()).not.toContain('moreau');
+    // the fake is drawn at random: it must never draw the real surname (it did, about one time in 200)
+    for (let i = 0; i < 300; i++) {
+      const q = await new AirlockSession(cloud, false).prepare('Julien wrote from julien.moreau@x.fr', { useNano: false, policy: null });
+      expect(q.sealed.toLowerCase()).not.toContain('moreau');
+    }
     expect(p.gate.passed).toBe(true);
   });
 

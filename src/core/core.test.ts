@@ -193,3 +193,28 @@ describe('invariant I1: only models.ts creates models', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('Arabic names without capitals', () => {
+  const people = (t: string) => detectSync(t, { policy: null }).filter((s) => s.type === 'PERSON').map((s) => s.value);
+
+  it('a known first name takes its surname with it, by its shape', () => {
+    expect(people('السيدة سلمى الوزاني تسكن في الرباط')).toEqual(['سلمى الوزاني']);
+    expect(people('اجتماع مع محمد العلوي يوم الاثنين')).toEqual(['محمد العلوي']);
+    expect(people('اتصل كريم بن جلون أمس')).toEqual(['كريم بن جلون']);
+  });
+  it('an unknown name after a title or a label', () => {
+    expect(people('السيد زيد البوعناني')).toEqual(['زيد البوعناني']);
+    expect(people('الاسم الكامل: تليلا أزنكض\nالمدينة: الرباط')).toEqual(['تليلا أزنكض']);
+  });
+  it('roles, dates and ordinary words are no names', () => {
+    for (const t of ['السيد الوزير', 'السيد رئيس الجماعة', 'الأسبوع الماضي', 'الرجل الذي جاء', 'المشروع الثاني', 'العقد الحالي']) expect([t, people(t)]).toEqual([t, []]);
+    expect(people('كريم الذي جاء الأسبوع الماضي')).toEqual(['كريم']);
+  });
+  it('seals both halves and puts them back', async () => {
+    const s = new AirlockSession({ configured: () => true, model: 'm', chat: async (_h, t) => ({ text: t, source: 'm' }) }, false);
+    const t = 'اجتماع مع محمد العلوي يوم الاثنين';
+    const p = await s.prepare(t, { useNano: false, policy: null });
+    expect(p.sealed).not.toMatch(/محمد|العلوي/);
+    expect(s.vault.restore(p.sealed).text).toBe(t);
+  });
+});

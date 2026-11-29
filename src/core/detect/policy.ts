@@ -4,6 +4,7 @@ import type { Span } from '../../types';
 import { escapeRe } from './names';
 import { onNormalized } from './normalize';
 import type { LocaleId } from './locales';
+import { compilePattern } from './linear';
 
 export interface PolicyPack {
   name: string;
@@ -30,6 +31,17 @@ export function termPattern(term: string): string {
   return chars.map(escapeRe).join("[\\s\\-_.·'’]{0,3}");
 }
 
+export const MAX_PATTERNS = 50;
+
+/** Patterns that cannot run, with the reason in plain words. Empty = all of them protect. */
+export function patternProblems(patterns: string[]): string[] {
+  const out = patterns.filter(Boolean).flatMap((p) => {
+    const c = compilePattern(p);
+    return c.ok ? [] : [`${p.length > 60 ? p.slice(0, 60) + '…' : p}: ${c.reason}`];
+  });
+  return patterns.length > MAX_PATTERNS ? [...out, `more than ${MAX_PATTERNS} patterns`] : out;
+}
+
 export function detectPolicy(text: string, pack: PolicyPack | null): Span[] {
   if (!pack) return [];
   return onNormalized(text, (t) => detectPolicyRaw(t, pack));
@@ -42,17 +54,10 @@ function detectPolicyRaw(text: string, pack: PolicyPack): Span[] {
     for (const m of text.matchAll(re))
       out.push({ start: m.index!, end: m.index! + m[0].length, type: 'POLICY', value: m[0], source: 'policy', confidence: 1 });
   }
-  for (const p of pack.patterns.filter(Boolean)) {
-    let re: RegExp;
-    try {
-      re = new RegExp(p, 'gi');
-    } catch {
-      continue;
-    }
-    for (const m of text.matchAll(re)) {
-      if (!m[0]) continue;
-      out.push({ start: m.index!, end: m.index! + m[0].length, type: 'POLICY', value: m[0], source: 'policy', confidence: 1 });
-    }
+  for (const p of pack.patterns.filter(Boolean).slice(0, MAX_PATTERNS)) {
+    const c = compilePattern(p); // never the browser's engine: a slow pattern must not freeze the tab
+    if (!c.ok) continue; // the policy editor says so and does not save it (patternProblems)
+    for (const m of c.pattern.find(text)) out.push({ ...m, type: 'POLICY', value: text.slice(m.start, m.end), source: 'policy', confidence: 1 });
   }
   return out;
 }

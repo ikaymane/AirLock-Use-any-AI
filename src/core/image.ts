@@ -59,15 +59,45 @@ export function mostlyInside(w: Box, p: Box): boolean {
   return (ix * iy) / area >= 0.5;
 }
 
-// ---------- OCR (lazy: ~4 MB of WebAssembly and models, loaded only when an image is attached) ----------
-type TesseractWorker = { recognize(img: unknown, opts?: unknown, out?: unknown): Promise<{ data: any }> };
-let worker: Promise<TesseractWorker> | null = null;
+/** The visible lines with a black block where something was painted over, in reading order. */
+export function withBlocks(lines: OcrWord[][], painted: Box[]): OcrWord[][] {
+  return lines.map((line) => {
+    const rtl = line.filter((w) => ARABIC.test(w.text)).length * 2 > line.length;
+    const top = Math.min(...line.map((w) => w.box.y0));
+    const bottom = Math.max(...line.map((w) => w.box.y1));
+    const out = [...line];
+    for (const box of painted) {
+      const middle = (box.y0 + box.y1) / 2;
+      if (middle < top || middle > bottom) continue;
+      let after = out.length - 1;
+      while (after >= 0 && !(rtl ? out[after].box.x1 > box.x1 : out[after].box.x0 < box.x0)) after--;
+      out.splice(after + 1, 0, { text: '█', conf: 100, box });
+    }
+    return out;
+  });
+}
 
-function ocrWorker(): Promise<TesseractWorker> {
-  if (worker) return worker;
+/**
+ * What the second reading found. With its value painted over, a label takes the next line for its value ("Adresse :"
+ * then "Le règlement est dû"): words are only counted when they are found with the black blocks in place too.
+ * Anything with a digit, an @ or chosen by the user always counts.
+ */
+export function stillLegible(bare: Span[], blocked: Span[]): Span[] {
+  return bare.filter((x) => x.source === 'manual' || x.source === 'policy' || /[\p{N}@]/u.test(x.value) || blocked.some((b) => b.value.includes(x.value) || x.value.includes(b.value)));
+}
+
+// ---------- OCR (lazy: ~4 MB of WebAssembly and ~5 MB of models, loaded only when an image is attached) ----------
+type TesseractWorker = { recognize(img: unknown, opts?: unknown, out?: unknown): Promise<{ data: any }> };
+const ALL = 'eng+fra+ara';
+const LATIN = 'eng+fra';
+const workers = new Map<string, Promise<TesseractWorker>>();
+
+function ocrWorker(langs: string): Promise<TesseractWorker> {
+  const known = workers.get(langs);
+  if (known) return known;
   const base = `${import.meta.env.BASE_URL}ocr/`;
-  worker = import('tesseract.js').then(async (T) => {
-    const w = await T.createWorker(['eng', 'fra'], 1 /* LSTM only */, {
+  const worker = import('tesseract.js').then(async (T) => {
+    const w = await T.createWorker(langs.split('+'), 1 /* LSTM only */, {
       workerPath: `${base}worker.min.js`,
       corePath: `${base}core`,
       langPath: `${base}lang`,
@@ -76,23 +106,56 @@ function ocrWorker(): Promise<TesseractWorker> {
     });
     return w as unknown as TesseractWorker;
   });
-  worker.catch(() => (worker = null));
+  workers.set(langs, worker);
+  worker.catch(() => workers.delete(langs));
   return worker;
 }
 
+// the marks OCR writes around a change of direction: not part of any word
+const DIRECTION = /[‎‏؜‪-‮⁦-⁩]/g;
+const ARABIC = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-ﻼ]/;
+
+/**
+ * Two readings of one page: `all` knows Arabic, `latin` does not. Next to Arabic, a Latin word or a number is
+ * sometimes misread ("AB123456" as "88123456"): there the surer reading wins, and what only the Latin reading saw is
+ * added. Arabic words stay as `all` read them (the Latin reading makes nonsense of them).
+ */
+export function mergeReadings(all: OcrWord[][], latin: OcrWord[][]): OcrWord[][] {
+  const same = (a: Box, b: Box) => mostlyInside(a, b) && mostlyInside(b, a);
+  const words = latin.flat();
+  const lines = all.map((l) =>
+    l.map((w) => {
+      if (ARABIC.test(w.text)) return w;
+      const other = words.find((x) => same(x.box, w.box));
+      return other && other.conf > w.conf ? other : w;
+    }),
+  );
+  const seen = all.flat();
+  const extra = latin.map((l) => l.filter((x) => !seen.some((w) => mostlyInside(x.box, w.box) || mostlyInside(w.box, x.box)))).filter((l) => l.length);
+  return [...lines, ...extra];
+}
+
 export async function ocr(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<OcrResult> {
-  const w = await ocrWorker();
+  const all = await readWith(ALL, canvas);
+  // only a page with Arabic on it is read twice
+  const lines = all.flat().some((w) => ARABIC.test(w.text)) ? mergeReadings(all, await readWith(LATIN, canvas)) : all;
+  return { lines, width: canvas.width, height: canvas.height };
+}
+
+async function readWith(langs: string, canvas: HTMLCanvasElement | OffscreenCanvas): Promise<OcrWord[][]> {
+  const w = await ocrWorker(langs);
   const { data } = await w.recognize(canvas, {}, { blocks: true, text: true });
   const lines: OcrWord[][] = [];
   for (const b of data.blocks ?? [])
     for (const p of b.paragraphs ?? [])
       for (const l of p.lines ?? []) {
         const words = (l.words ?? [])
-          .filter((x: any) => x.text?.trim())
-          .map((x: any) => ({ text: String(x.text), conf: Number(x.confidence ?? 0), box: x.bbox as Box }));
+          .map((x: any) => ({ ...x, text: String(x.text ?? '').replace(DIRECTION, '').trim() }))
+          .filter((x: any) => x.text)
+          .map((x: any) => ({ text: x.text, conf: Number(x.confidence ?? 0), box: x.bbox as Box }));
         if (words.length) lines.push(words);
       }
-  return { lines, width: canvas.width, height: canvas.height };
+  return lines;
 }
 
 // ---------- canvas ----------
@@ -182,8 +245,8 @@ export async function redactImage(
     // OCR "reads" shapes in the black boxes ("INI IN"): only words outside them can show anything
     const painted = boxes.map((b) => ({ x0: b.x0 * s - pad, y0: b.y0 * s - pad, x1: b.x1 * s + pad, y1: b.y1 * s + pad }));
     const visible = again.lines.map((l) => l.filter((w) => !painted.some((p) => mostlyInside(w.box, p)))).filter((l) => l.length);
-    const reText = layoutText(visible).text;
-    const leftover = detectSync(reText, { policy: opts.policy, ignored: opts.ignored, manual: opts.manual?.(reText) }).map((x) => ({ text: x.value, type: x.type }));
+    const look = (t: string) => detectSync(t, { policy: opts.policy, ignored: opts.ignored, manual: opts.manual?.(t) });
+    const leftover = stillLegible(look(layoutText(visible).text), look(layoutText(withBlocks(visible, painted)).text)).map((x) => ({ text: x.value, type: x.type }));
 
     const blob = await toBlob(out.c, 'image/jpeg', 0.9); // re-encoded: EXIF, GPS and camera data are gone
     return {

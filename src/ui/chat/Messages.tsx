@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Vault } from '../../core/vault';
-import { stripInvisible } from '../../core/detect/normalize';
+import { cleanAnswer } from '../../core/detect/normalize';
 import { TYPE_LABEL, TYPE_SHIELD } from '../../types';
 import { Markdown } from './markdown';
 import { Alert, Check, ChevronRight, Copy, FileText } from './icons';
@@ -144,7 +144,7 @@ export function UserMessage({ turn, fresh }: { turn: ChatTurn; fresh?: boolean }
 export function AssistantMessage({ turn, vault, onRetry, fresh }: { turn: ChatTurn; vault: Vault; onRetry?: () => void; fresh?: boolean }) {
   const restore = (t: string) => vault.restore(t).text;
   const streaming = turn.status === 'streaming' || turn.status === 'thinking';
-  const sealed = stripInvisible(turn.answerSealed ?? '');
+  const sealed = vault.mend(cleanAnswer(turn.answerSealed ?? ''));
   const source = streaming ? sealed.slice(0, vault.streamCut(sealed)) : sealed;
   const flags = turn.flags ?? [];
   return (

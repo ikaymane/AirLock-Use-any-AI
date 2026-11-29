@@ -89,6 +89,21 @@ function fitsType(type: EntityType, t: string): boolean {
   return true;
 }
 
+const CURRENCY = '(?:€|\\$|£|¥|₹|EUR|USD|GBP|CHF|MAD|DH|DHS|CAD|AUD|INR|JPY|CNY|AED|SAR|TND|DZD|XOF|euros?|dollars?|pounds?|dirhams?|livres?|francs?|roupies?|rupees?)';
+/** "4 250", "1,250.00", "4250": the way an amount is written, not a phone number or an ID. */
+const AMOUNT = /^(?:\d{1,3}(?:[ \u00a0\u202f.,'’]\d{3}){1,4}|\d{1,6})(?:[.,]\d{1,2})?$/;
+const AMOUNT_IN = new RegExp(`^(?:${CURRENCY}\\s{0,2})?(\\d[\\d \u00a0\u202f.,'’]{0,24}?)\\s{0,2}(?:${CURRENCY})?$`, 'iu');
+const CURRENCY_AFTER = new RegExp(`^\\s{0,2}${CURRENCY}(?![\\p{L}\\p{N}])`, 'iu');
+const CURRENCY_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])${CURRENCY}\\s{0,2}$`, 'iu');
+const CURRENCY_IN = new RegExp(`^${CURRENCY}|${CURRENCY}$`, 'iu');
+
+/** Nano calls "4 250 EUR" a phone number: an amount of money, with its currency in the item or right beside it. */
+function isAmount(t: string, before: string, after: string): boolean {
+  const n = AMOUNT_IN.exec(t)?.[1]?.trim();
+  return !!n && AMOUNT.test(n) && (CURRENCY_IN.test(t) || CURRENCY_AFTER.test(after) || CURRENCY_BEFORE.test(before));
+}
+const MAYBE_AMOUNT: EntityType[] = ['PHONE', 'IBAN', 'NATIONAL_ID', 'ID', 'ORG'];
+
 /** The type to seal with, or null for an item that says nothing about anyone. */
 function typeOf(type: string, t: string): EntityType | null {
   // a type outside the schema (Nano does not always follow it) is treated as an organisation
@@ -116,7 +131,7 @@ function isPlaceholder(t: string): boolean {
 }
 
 const FUNCTION_WORDS = new Set(
-  'the a an he she it we you they i me him her us them his its our your their this that le la les un une il elle on nous vous ils elles ce cet cette ces lui leur je tu moi toi'.split(' '),
+  'the a an he she it we you they i me him her us them his its our your their this that le la les un une il elle on nous vous ils elles ce cet cette ces lui leur je tu moi toi these those every each any chaque aucun aucune plusieurs'.split(' '),
 );
 /** Roles and groups: they name no one. Only in lower case (or at the start of a sentence): "Patron" is a surname too. */
 const GENERIC_NOUNS = new Set(
@@ -137,6 +152,19 @@ const TITLE_BEFORE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|M|Mme|Mlle|Me|Mons
 const LINK_WORDS = new Set('and or of in on for to with from by about at as et ou dans sur pour avec par chez au aux en'.split(' '));
 const ARTICLE = /^(?:the|a|an|my|your|this|these|all|le|la|les|un|une|des|mon|ma|mes|ce|cet|cette|ces)$/;
 
+/** After a verb, never after a name: "List every person" (but "Ahmed the teacher"). */
+const EACH = /^(?:every|each|any|all|these|those|chaque|tous|toutes)$/;
+
+/** "1 March", "30 juin", "March 1st": a day of some year names no one. With a year, the rules decide. */
+const MONTH = '(?:jan(?:uary|vier)?|feb(?:ruary)?|f[ée]v(?:rier)?|mar(?:ch|s)|a(?:pril|vril)|ma[yi]|ju(?:ne|in)|ju(?:ly|illet)|aug(?:ust)?|ao[uû]t|sep(?:tember|tembre)|oct(?:ober|obre)|nov(?:ember|embre)|d[eé]c(?:ember|embre))';
+const DAY_MONTH = new RegExp(`^(?:(?:le|the|on) )?(?:\\d{1,2}(?:st|nd|rd|th|er)?(?: of)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?)$`, 'i');
+
+/** A word of everyday language, whatever its case: an article, a role, a form word. */
+export const isEverydayWord = (w: string) => {
+  const l = w.toLowerCase();
+  return FUNCTION_WORDS.has(l) || GRAMMAR_WORDS.has(l) || LINK_WORDS.has(l) || GENERIC_NOUNS.has(l) || isStopWord(w);
+};
+
 /**
  * Only articles, pronouns, roles and form words ("Le", "Policy Summary", "and the people with an email"): not a
  * name of anyone. In a phrase the first word may be a verb, when an article follows ("List the two people").
@@ -146,7 +174,7 @@ function onlyGenericWords(t: string): boolean {
   const words = t.match(/\p{L}[\p{L}'’-]*/gu) ?? [];
   const generic = (w: string) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w) || GRAMMAR_WORDS.has(w) || GENERIC_NOUNS.has(w);
   if (words.length < 3) return words.length > 0 && !/\p{N}/u.test(t) && words.every(generic);
-  return words.every((w, i) => generic(w) || LINK_WORDS.has(w) || (i === 0 && words.length >= 4 && ARTICLE.test(words[1])));
+  return words.every((w, i) => generic(w) || LINK_WORDS.has(w) || (i === 0 && (words.length >= 4 && ARTICLE.test(words[1]) || EACH.test(words[1]))));
 }
 
 const GRAMMAR_WORDS = new Set([
@@ -191,6 +219,7 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
     if (t.length < 2 || opts.ignore?.some((i) => i.toLowerCase() === t.toLowerCase())) continue;
     const type = typeOf(e.type, t);
     if (!type || isPlaceholder(t)) continue;
+    if (DAY_MONTH.test(t) && type !== 'SECRET') continue;
     // "http://host": only the host is swapped, so what leaves is still a link (and restore treats it as one)
     const skip = type === 'ORG' ? (/^[a-z][a-z0-9+.-]{0,15}:\/\//i.exec(t)?.[0].length ?? 0) : 0;
     if (t.length - skip < 2) continue;
@@ -198,6 +227,7 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
     const sentence = isPlainSentence(type, e.type, t);
     const keep = sentence ? namesIn(t) : [];
     for (const pos of findAll(chunk, t)) {
+      if (MAYBE_AMOUNT.includes(type) && isAmount(chunk.slice(pos, pos + t.length), chunk.slice(Math.max(0, pos - 12), pos), chunk.slice(pos + t.length, pos + t.length + 12))) continue;
       // the list's word may differ in case from the text's: what counts is the text
       if ((type === 'PERSON' || type === 'ORG') && !generic && onlyGenericWords(chunk.slice(pos, pos + t.length))) continue;
       if (sentence && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos))) {
@@ -258,6 +288,7 @@ export const forgetNano = () => cache.clear();
 // Nano answers one prompt at a time. Prompts wait here, not inside Chrome, so their time limit starts when
 // their turn comes; a message being sent goes before files being read in the background, and interrupts them.
 let waiting = 0; // messages that want Nano now
+const wanted = new Map<string, number>(); // parts of the messages being sent: a background reading of one is not interrupted
 let busy = false;
 const queue: { go: () => void; background: boolean }[] = [];
 
@@ -285,7 +316,7 @@ async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number;
   try {
     await turn(background);
     try {
-      return await askNano(chunk, background ? { ...o, giveWay: () => waiting > 0 || !!o.stale?.() } : o);
+      return await askNano(chunk, background ? { ...o, giveWay: () => (waiting > 0 && !wanted.has(chunk.trim())) || !!o.stale?.() } : o);
     } finally {
       nextTurn();
     }
@@ -313,6 +344,8 @@ function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean; s
   return p;
 }
 
+const SECOND_MS = 15_000; // second readings asked while sending
+const KEEP_CUT_MS = 120_000; // a reading cut short twice is used again this long, then Nano is asked again
 const BUDGET_MS = 60_000; // all the prompts for one text (a long attached document)
 
 export interface NanoResult {
@@ -334,8 +367,10 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
   const until = Date.now() + (opts.budgetMs ?? BUDGET_MS);
   let answered = 0;
   let read = 0; // to the end
-  let second: Span[] | null = [];
   const chunks = nanoChunks(text);
+  const keys = opts.background || ignore.length ? [] : chunks.map((c) => c.chunk.trim());
+  for (const k of keys) wanted.set(k, (wanted.get(k) ?? 0) + 1);
+  const seen: { off: number; chunk: string; found: Reading }[] = [];
   for (const { off, chunk } of chunks) {
     if (Date.now() > until || opts.stale?.()) break;
     try {
@@ -346,10 +381,16 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
         // once more: Nano rarely goes round in circles twice on the same text
         const again = await ask().catch(() => found);
         found = { entities: [...found.entities, ...again.entities], complete: again.complete, second: again.second };
+        // cut short twice: "Protect & send" on the same text must not wait for both again
+        const key = chunk.trim();
+        if (!found.complete && !opts.background && found.entities.length && !cache.has(key)) {
+          const twice = Promise.resolve(found);
+          cache.set(key, twice);
+          setTimeout(() => cache.get(key) === twice && cache.delete(key), KEEP_CUT_MS);
+        }
       }
       for (const s of nanoSpans(chunk, found.entities, { ignore, offset: off })) spans.push(s);
-      if (!found.second) second = null;
-      else if (second) second.push(...nanoSpans(chunk, found.second, { offset: off }));
+      seen.push({ off, chunk, found });
       timeoutsInARow = 0;
       answered++;
       if (found.complete) read++;
@@ -366,7 +407,21 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
       }
     }
   }
-  return answered ? { spans, complete: read === chunks.length, second: read === chunks.length ? second : null } : null;
+  for (const k of keys) wanted.get(k)! > 1 ? wanted.set(k, wanted.get(k)! - 1) : wanted.delete(k);
+  if (!answered) return null;
+  const complete = read === chunks.length;
+  // Files were read twice in the background, the message only once: its second reading is asked here, or the gate
+  // would read every file again for it.
+  const secondUntil = Date.now() + SECOND_MS;
+  if (complete && keys.length > 1 && seen.some((x) => x.found.second))
+    for (const x of seen) {
+      if (x.found.second || Date.now() > secondUntil) continue;
+      const known = [...new Set(x.found.entities.map((e) => String(e.text).trim()))].filter(Boolean);
+      const again = await askNow(x.chunk, { ignore: known, timeoutMs: 8000 }).catch(() => null);
+      if (again?.complete) x.found = { ...x.found, second: again.entities.filter((e) => !known.some((i) => i.toLowerCase() === String(e.text).trim().toLowerCase())) };
+    }
+  const second = complete && seen.every((x) => x.found.second) ? seen.flatMap((x) => nanoSpans(x.chunk, x.found.second!, { offset: x.off })) : null;
+  return { spans, complete, second };
 }
 
 /** Nano's JSON, even wrapped in a ```json fence or a sentence; anything unreadable throws (rules tier carries on). */

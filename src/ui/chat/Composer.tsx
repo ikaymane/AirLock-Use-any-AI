@@ -29,7 +29,12 @@ interface Props {
   preparing: boolean;
   disabledReason?: string;
   shieldCount: number;
+  /** Shown while the message is checked: with Nano and files this can take a minute. */
+  busyNote: string;
   stop: StopState | null;
+  /** Health details in this message: they leave as another one unless the user keeps them. */
+  health: { swapped: string[]; kept: string[] };
+  onKeepHealth(keep: boolean): void;
   onProtect(): void;
   onSendAsIs(): void;
   onEdit(): void;
@@ -61,6 +66,7 @@ export interface ComposerImage {
 
 const kb = (n: number) => (n < 1024 ? `${n} B` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
+const quoted = (xs: string[]) => xs.slice(0, 3).map((x) => `“${x}”`).join(', ') + (xs.length > 3 ? ` and ${xs.length - 3} more` : '');
 const kindOf = (t: EntityType) => (t === 'PERSON' ? 'a name' : TYPE_LABEL[t].toLowerCase());
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, ref) {
@@ -118,6 +124,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               Edit
             </button>
           </div>
+        </div>
+      )}
+      {!p.stop && p.health.swapped.length + p.health.kept.length > 0 && (
+        <div className="cl-health" role="status">
+          <span>
+            {p.health.swapped.length > 0 ? (
+              <>
+                <b>{quoted(p.health.swapped)}</b> will leave as another health detail, so advice about {p.health.swapped.length > 1 ? 'them' : 'it'} could be wrong.
+              </>
+            ) : (
+              <>
+                <b>{quoted(p.health.kept)}</b> will be sent as written. Names and numbers stay protected.
+              </>
+            )}
+          </span>
+          <button type="button" className="cl-link-btn" onClick={() => p.onKeepHealth(p.health.swapped.length > 0)}>
+            {p.health.swapped.length > 0 ? (p.health.swapped.length > 1 ? 'Keep them' : 'Keep it') : 'Swap again'}
+          </button>
         </div>
       )}
       <form
@@ -259,7 +283,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               }}
             />
             <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
-            {p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
+            {p.preparing ? p.busyNote : p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
             </span>
           </div>
           <button

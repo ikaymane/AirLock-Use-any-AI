@@ -81,6 +81,7 @@ export interface DetectOptions {
   /** User-chosen spans; `type` defaults to POLICY (company term). */
   manual?: { start: number; end: number; type?: EntityType }[];
   ignored?: string[]; // values the user marked as not sensitive
+  keepHealth?: string[]; // illnesses the user chose to send as they are (HEALTH values only)
 }
 
 const ORG_WORD =
@@ -103,24 +104,25 @@ export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): 
     .filter((m) => m.end > m.start)
     .map((m) => ({ start: m.start, end: m.end, type: m.type ?? 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
   const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text, localeOptions(opts.policy)), ...detectNames(text)];
-  return filterIgnored(widenToWords(text, mergeSpans(personNotOrg(all))), opts.ignored);
+  return filterIgnored(widenToWords(text, mergeSpans(personNotOrg(all))), opts);
 }
 
 export async function detect(text: string, opts: DetectOptions): Promise<{ spans: Span[]; tier: DetectionTier; second?: Span[] }> {
-  const base = detectSync(text, opts);
-  if (!opts.useNano) return { spans: base, tier: 'rules' };
+  const base = detectSync(text, { ...opts, keepHealth: undefined });
+  if (!opts.useNano) return { spans: filterIgnored(base, opts), tier: 'rules' };
   const nano = await detectNano(text);
-  if (nano === null) return { spans: base, tier: 'rules' };
+  if (nano === null) return { spans: filterIgnored(base, opts), tier: 'rules' };
   // the same words found by both: the rules say what they are ("Client: Julien Moreau" is a person)
   const known = new Set(base.map((s) => `${s.start}:${s.end}`));
   const extra = nano.spans.filter((s) => !known.has(`${s.start}:${s.end}`));
-  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...extra])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules', ...(nano.second ? { second: nano.second } : {}) };
+  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...extra])), opts), tier: nano.complete ? 'rules+nano' : 'rules', ...(nano.second ? { second: nano.second } : {}) };
 }
 
-function filterIgnored(spans: Span[], ignored?: string[]) {
-  if (!ignored?.length) return spans;
-  const set = new Set(ignored.map((i) => i.toLowerCase()));
-  return spans.filter((s) => s.source === 'manual' || !set.has(s.value.toLowerCase()));
+function filterIgnored(spans: Span[], { ignored, keepHealth }: Pick<DetectOptions, 'ignored' | 'keepHealth'>) {
+  if (!ignored?.length && !keepHealth?.length) return spans;
+  const set = new Set((ignored ?? []).map((i) => i.toLowerCase()));
+  const health = new Set((keepHealth ?? []).map((i) => i.toLowerCase()));
+  return spans.filter((s) => s.source === 'manual' || !(set.has(s.value.toLowerCase()) || (s.type === 'HEALTH' && health.has(s.value.toLowerCase()))));
 }
 
 export type { PolicyPack };

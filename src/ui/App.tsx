@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AirlockSession, type CloudPort } from '../core/pipeline';
 import { detectSync } from '../core/detect';
-import { DEMO_POLICY, type PolicyPack } from '../core/detect/policy';
-import { loadPolicy, POLICY_KEY } from './policyStore';
+import { DEMO_POLICY, patternProblems, type PolicyPack } from '../core/detect/policy';
+import { loadPolicyOrDemo, onPolicyChange, savePolicy } from './policyStore';
 import { friendlyCloudError } from './cloudErrors';
 import { cloudChat, CLOUD_MODEL, enableOnDevice, firebaseConfigured } from '../ai/models';
 import { nanoStatus, type NanoStatus } from '../ai/availability';
@@ -55,7 +55,7 @@ export default function App({ onExit, onChat }: { onExit?: () => void; onChat?: 
   const [nanoProgress, setNanoProgress] = useState<number | null>(null);
   const [useNano, setUseNano] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
-  const [policy, setPolicy] = useState<PolicyPack | null>(loadPolicy);
+  const [policy, setPolicy] = useState<PolicyPack | null>(loadPolicyOrDemo);
   const [input, setInput] = useState('');
   const [manual, setManual] = useState<string[]>([]);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
@@ -70,6 +70,22 @@ export default function App({ onExit, onChat }: { onExit?: () => void; onChat?: 
 
   useEffect(() => {
     session.ready.then(() => force((n) => n + 1)); // show receipts/vault once decrypted
+  }, [session]);
+
+  // "Forget everything" in ChatLock, in another tab: this session must not write itself back
+  useEffect(() => {
+    const offPolicy = onPolicyChange(() => setPolicy(loadPolicyOrDemo()));
+    if (typeof BroadcastChannel === 'undefined') return offPolicy;
+    const ch = new BroadcastChannel('airlock-chatlock');
+    ch.onmessage = (e: MessageEvent<{ type: string }>) => {
+      if (e.data.type !== 'forget') return;
+      forget();
+      setInput('');
+      setManual([]);
+      setPolicy(loadPolicyOrDemo());
+    };
+    return () => (ch.close(), offPolicy());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session]);
 
   useEffect(() => {
@@ -451,7 +467,7 @@ export default function App({ onExit, onChat }: { onExit?: () => void; onChat?: 
         )}
 
         {tab === 'break' && <AttackLab cloud={cloud} useNano={useNano} policy={policy} onScore={(s) => (setScore(s), localStorage.setItem(SCORE_KEY, JSON.stringify(s)))} />}
-        {tab === 'policy' && <PolicyEditor policy={policy} onChange={(p) => (setPolicy(p), localStorage.setItem(POLICY_KEY, JSON.stringify(p)))} />}
+        {tab === 'policy' && <PolicyEditor policy={policy} onChange={(p) => (setPolicy(p), savePolicy(p))} />}
         {tab === 'receipts' && <Receipts receipts={session.receipts} />}
         {tab === 'how' && <HowItWorks cloud={cloud} />}
 
@@ -649,7 +665,9 @@ function Receipts({ receipts }: { receipts: Receipt[] }) {
 function PolicyEditor({ policy, onChange }: { policy: PolicyPack | null; onChange: (p: PolicyPack | null) => void }) {
   const [terms, setTerms] = useState(policy?.terms.join('\n') ?? '');
   const [patterns, setPatterns] = useState(policy?.patterns.join('\n') ?? '');
-  const save = () => onChange({ name: policy?.name ?? 'My company', terms: terms.split('\n').map((s) => s.trim()).filter(Boolean), patterns: patterns.split('\n').map((s) => s.trim()).filter(Boolean) });
+  const lines = patterns.split('\n').map((s) => s.trim()).filter(Boolean);
+  const problems = patternProblems(lines);
+  const save = () => onChange({ name: policy?.name ?? 'My company', terms: terms.split('\n').map((s) => s.trim()).filter(Boolean), patterns: lines });
   return (
     <section className="card">
       <p className="muted" style={{ maxWidth: 720 }}>
@@ -666,7 +684,7 @@ function PolicyEditor({ policy, onChange }: { policy: PolicyPack | null; onChang
         </label>
       </div>
       <div className="row">
-        <button className="btn primary" onClick={save}>
+        <button className="btn primary" onClick={save} disabled={problems.length > 0}>
           Save policy <span className="arrow">↗</span>
         </button>
         <button className="btn ghost" onClick={() => (setTerms(DEMO_POLICY.terms.join('\n')), setPatterns(DEMO_POLICY.patterns.join('\n')), onChange(DEMO_POLICY))}>
@@ -676,6 +694,16 @@ function PolicyEditor({ policy, onChange }: { policy: PolicyPack | null; onChang
           Turn off
         </button>
       </div>
+      {problems.length > 0 && (
+        <div className="policy-problems" role="alert">
+          {problems.length === 1 ? 'This pattern cannot be used' : 'These patterns cannot be used'}:
+          <ul className="mono xs">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="mono muted xs" style={{ marginTop: 14 }}>
         covers: {Object.entries(TYPE_SHIELD).filter(([, s]) => s === 'policy').map(([t]) => TYPE_LABEL[t as keyof typeof TYPE_LABEL].toLowerCase()).join(', ')}
       </p>

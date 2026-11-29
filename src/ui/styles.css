@@ -351,3 +351,7 @@ footer { margin-top: 34px; padding-top: 16px; border-top: 1px solid var(--line);
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* a policy pattern that cannot run: said at once, and the policy is not saved */
+.policy-problems { margin-top: 14px; padding: 10px 14px; border-left: 3px solid var(--accent); font-size: 14px; }
+.policy-problems ul { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }

@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "vitest run src/bench",
+    "e2e": "playwright test -c e2e",
     "predev": "node scripts/copy-ocr.mjs",
     "prebuild": "node scripts/copy-ocr.mjs"
   },
@@ -24,6 +25,8 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tesseract.js-data/ara": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/fra": "^1.0.0",
     "@types/react": "^19.3.3",

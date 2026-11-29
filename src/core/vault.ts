@@ -159,6 +159,8 @@ export class Vault {
       type === 'PERSON' || type === 'EMAIL' || (type === 'ID' && /\p{Ll}{3}/u.test(real))
         ? [...new Set(stripAccents(normalizeString(context)).match(/\p{Lu}\p{L}{2,}/gu) ?? [])].map((w) => w.toLowerCase())
         : [];
+    // "julien.moreau@x.fr" alone: the random fake must not draw "moreau" either
+    if (type === 'EMAIL') ctxNames.push(...(stripAccents(normalizeString(real)).toLowerCase().split('@')[0].match(/\p{L}{3,}/gu) ?? []));
     const carriesReal = (f: string) => stripAccents(f).split(/[\s.@_-]+/).some((fw) => ctxNames.some((cw) => fw.includes(cw)));
     let fake = '';
     for (let i = 0; i < 25; i++) {
@@ -240,7 +242,8 @@ export class Vault {
         const compact = real.replace(/[^A-Za-z0-9]/g, '');
         if (/^\d+$/.test(compact)) return groupLike(real, randDigits(compact.length)); // Moroccan RIB, account numbers
         // check digits "00" are never valid, so this can never be a real account
-        const body = compact.slice(4).replace(/[0-9]/g, () => String(rnd(10)));
+        // the letters are the bank ("NWBK", "INGB"): each becomes another letter
+        const body = compact.slice(4).replace(/[0-9]/g, () => String(rnd(10))).replace(/[A-Za-z]/g, (c) => otherLetter(c));
         return groupLike(real, compact.slice(0, 2) + '00' + body);
       }
       case 'NATIONAL_ID': {
@@ -324,7 +327,8 @@ export class Vault {
   }
 
   /** Replace every occurrence of every known real value (not only the detected spans). */
-  seal(text: string, spans: Span[]): { sealed: string; used: Entry[] } {
+  seal(text: string, spans: Span[], keepHealth: string[] = []): { sealed: string; used: Entry[] } {
+    const kept = keepHealth.map((k) => k.toLowerCase());
     const used = new Map<string, Entry>();
     // 1) exact positions of what was detected (survives invisible chars inside a value)
     const cuts: { start: number; end: number; entry: Entry; m: string }[] = [];
@@ -333,7 +337,7 @@ export class Vault {
       cuts.push({ start: s.start, end: s.end, entry, m: text.slice(s.start, s.end) });
     }
     // 2) every other occurrence of every known real value (earlier messages included)
-    const entries = [...this.entries.values()].sort((a, b) => b.real.length - a.real.length);
+    const entries = [...this.entries.values()].filter((e) => !(e.type === 'HEALTH' && kept.some((k) => k.includes(e.real.toLowerCase())))).sort((a, b) => b.real.length - a.real.length);
     if (entries.length) {
       const re = new RegExp(entries.map((e) => `${LEFT}(?:${flexiblePattern(e.real, e.type)})(?![\\p{L}\\p{N}])`).join('|'), 'giu');
       for (const mm of text.matchAll(re)) {
@@ -412,6 +416,36 @@ export class Vault {
     return undefined;
   }
 
+  /**
+   * A fake the answer cut with formatting marks ("Alpine **Ski House**", "MA00 **4138** 6564") is one value: the marks
+   * move to its edges, so it can be found and swapped back, and the formatting stays balanced.
+   */
+  mend(answer: string): string {
+    if (!this.entries.size || !/[*_~]/.test(answer)) return answer;
+    const M = '(?:[*_~]{1,3})?';
+    const parts: string[] = [];
+    for (const f of new Set(this.allFakes())) {
+      const words = f.trim().split(/\s+/);
+      if (words.length > 1 && words.length <= 12) parts.push(words.map(escapeRe).join(`${M}\\s{1,2}${M}`));
+    }
+    if (!parts.length) return answer;
+    parts.sort((a, b) => b.length - a.length);
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    return answer.replace(re, (m) => {
+      let open = '';
+      let close = '';
+      const text = m.replace(/([*_~]{1,3})?(\s{1,2})([*_~]{1,3})?/g, (_w, before = '', space = ' ', after = '') => {
+        // "**Alpine** **Ski House**": one emphasis, closed and opened again
+        if (before !== after) {
+          close += before;
+          open += after;
+        }
+        return space;
+      });
+      return open + text + close;
+    });
+  }
+
   /** Put the real values back. Returns what was restored and fakes that came back altered. */
   /** Where each fake sits in an answer and the real value it maps to (links excluded). */
   private restorePlan(answer: string): { start: number; end: number; real: string }[] {
@@ -468,10 +502,10 @@ export class Vault {
     // hold back from the earliest word start whose tail could still grow into a fake (compared the way
     // restore matches: case-insensitive, any whitespace, and separators ignored for digit-like values).
     // Holding only real candidates keeps long fakes (keys, URLs) from stalling the whole stream.
-    const canon = (t: string, digitish: boolean) => (digitish ? t.replace(/[^\p{L}\p{N}]/gu, '') : t.replace(/\s+/g, ' ')).toLowerCase();
+    const canon = (t: string, digitish: boolean) => (digitish ? t.replace(/[^\p{L}\p{N}]/gu, '') : t.replace(/[*~]|(?<=\s)_|_(?=\s)/g, '').replace(/\s+/g, ' ')).toLowerCase();
     const fakes = [...this.entries.values()].map((e) => {
       const digitish = DIGITISH.includes(e.type) || ID_LIKE.includes(e.type);
-      return { digitish, c: canon(e.fake, digitish), span: (digitish ? 3 : 1) * e.fake.length + 2 };
+      return { digitish, c: canon(e.fake, digitish), span: (digitish ? 3 : 1) * e.fake.length + 2 + (/\s/.test(e.fake) ? 12 : 0) };
     });
     const window = Math.max(...fakes.map((f) => f.span));
     let cut = s.length;
@@ -521,6 +555,12 @@ const SYMBOLS = '!@#$%&*?';
 /** Vendor prefixes kept as-is so the fake is recognisably "a Stripe key", "an AWS key id"... */
 const SECRET_PREFIX =
   /^(?:sk-(?:proj-|ant-(?:api\d\d-)?|svcacct-)?|[rs]k_(?:live|test)_|AIza|ya29\.|GOCSPX-|gh[pousr]_|github_pat_|glpat-|AKIA|ASIA|xox[abposr]-|xapp-|SG\.|npm_|hf_|r8_|eyJ)/;
+
+/** A random letter of the same case, never the same letter. */
+function otherLetter(c: string): string {
+  const abc = c === c.toUpperCase() ? UPPER : LOWER;
+  return abc[(abc.indexOf(c) + 1 + rnd(25)) % 26];
+}
 
 /** Replace every letter/digit with a random one of the same kind; optionally symbols too. */
 function scramble(s: string, symbols = false): string {
@@ -590,8 +630,7 @@ function fakePhone(real: string): string {
 export function forceDifferent(real: string): string {
   const out = real.replace(/[A-Za-z0-9]/g, (c) => {
     if (/\d/.test(c)) return String((+c + 1 + rnd(9)) % 10);
-    const abc = c === c.toUpperCase() ? UPPER : LOWER;
-    return abc[(abc.indexOf(c) + 1 + rnd(25)) % 26];
+    return otherLetter(c);
   });
   return out === real ? `${real} [redacted]` : out;
 }
