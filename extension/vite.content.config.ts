@@ -12,7 +12,7 @@ export default defineConfig({
   envPrefix: 'AIRLOCK_NEVER_',
   define: { __AIRLOCK_E2E__: JSON.stringify(process.env.AIRLOCK_E2E === '1') },
   build: {
-    outDir: 'dist',
+    outDir: process.env.AIRLOCK_E2E === '1' ? 'dist-e2e' : 'dist',
     emptyOutDir: false,
     sourcemap: false,
     target: 'chrome116',

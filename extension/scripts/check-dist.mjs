@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const DIST = resolve(here, '..', 'dist');
+export const DIST = resolve(here, '..', process.env.AIRLOCK_E2E === '1' ? 'dist-e2e' : 'dist');
 const repo = resolve(here, '..', '..');
 
 export const SITES = ['https://chatgpt.com/*', 'https://claude.ai/*', 'https://gemini.google.com/*'];

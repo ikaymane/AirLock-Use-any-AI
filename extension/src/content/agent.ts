@@ -35,7 +35,9 @@ export interface Agent {
 export async function startAgent(win: Window, site: SiteAdapter, rt: ContentRuntime, timing?: DriverTiming): Promise<Agent> {
   const doc = win.document;
   const driver = new SiteDriver(doc, site, timing);
-  let enabled = await rt.enabled();
+  // Protected until the settings say otherwise: the guards below must be in place before any page
+  // script runs (document_start), so nothing here may wait before installGuards.
+  let enabled = true;
   let port: PortLike | null = null;
   let ui: PageUi | null = null;
   let nonce: string | null = null;
@@ -137,8 +139,12 @@ export async function startAgent(win: Window, site: SiteAdapter, rt: ContentRunt
     },
   });
 
-  if (enabled) mount();
   const timer = win.setInterval(() => pushState(), 700);
+  // the settings answer later; the guards were already watching
+  if (!(await rt.enabled().catch(() => true))) {
+    enabled = false;
+    unmount();
+  } else mount();
   pushState(true);
 
   return {

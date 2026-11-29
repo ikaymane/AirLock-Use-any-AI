@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..');
 const e2e = process.env.AIRLOCK_E2E === '1';
+export const OUT = e2e ? 'dist-e2e' : 'dist';
 
 /** The shipped manifest; the e2e build also runs on the local mock chat page (127.0.0.1). */
 export function buildManifest(src = JSON.parse(readFileSync(resolve(here, 'manifest.json'), 'utf8')), forE2e = e2e) {
@@ -27,7 +28,7 @@ const assets = (): Plugin => ({
   name: 'airlock-ext-assets',
   apply: 'build',
   closeBundle() {
-    const out = resolve(here, 'dist');
+    const out = resolve(here, OUT);
     writeFileSync(resolve(out, 'manifest.json'), JSON.stringify(buildManifest(), null, 2));
     // the on-device readers (OCR, pdf.js data), self-hosted: no CDN
     for (const d of ['ocr', 'pdf']) if (existsSync(resolve(repo, 'public', d))) cpSync(resolve(repo, 'public', d), resolve(out, d), { recursive: true });
@@ -45,7 +46,7 @@ export default defineConfig({
   define: { __APPCHECK_DEBUG_TOKEN__: '""', __AIRLOCK_E2E__: JSON.stringify(e2e) },
   worker: { format: 'es' },
   build: {
-    outDir: 'dist',
+    outDir: OUT,
     emptyOutDir: true,
     sourcemap: false,
     target: 'chrome116',

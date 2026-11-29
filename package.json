@@ -13,6 +13,7 @@
     "bench": "vitest run src/bench",
     "build:ext": "node scripts/copy-ocr.mjs && tsc -p extension/tsconfig.json && vite build -c extension/vite.config.ts && vite build -c extension/vite.content.config.ts && node extension/scripts/check-dist.mjs",
     "test:ext": "vitest run extension",
+    "e2e:ext": "node scripts/copy-ocr.mjs && node extension/e2e/run.mjs",
     "predev": "node scripts/copy-ocr.mjs",
     "prebuild": "node scripts/copy-ocr.mjs"
   },
@@ -34,6 +35,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "happy-dom": "^21.0.4",
     "mammoth": "^1.13.0",
+    "playwright-core": "^1.56.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"

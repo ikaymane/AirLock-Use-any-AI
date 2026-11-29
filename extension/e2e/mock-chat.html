@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Mock chat page for the real-Chrome e2e (extension/e2e/run.mjs). Same DOM shape as chatgpt.com
+     (#prompt-textarea contenteditable, send-button test id, assistant replies with .markdown).
+     Its own script (mock-chat.js) is the "site": it records EVERYTHING the page can read, in
+     window.__seen, and what its backend received, in window.__sent. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mock Chat - Airlock e2e</title>
+    <script src="/mock-chat.js"></script>
+    <style>
+      body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #f5f2ec; color: #16181d; }
+      main { max-width: 640px; margin: 0 auto; padding: 16px 12px 140px; }
+      .bubble { padding: 10px 12px; border-radius: 14px; margin: 8px 0; background: #fff; }
+      .bubble[data-message-author-role='user'] { background: #dce7fd; }
+      form { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px; background: #fbf9f5; border-top: 1px solid #ddd; display: flex; gap: 8px; }
+      #prompt-textarea { flex: 1; min-height: 24px; padding: 10px; border: 1px solid #bbb; border-radius: 12px; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <main><h1>Mock Chat</h1><div id="conversation"></div></main>
+    <form id="composer-form">
+      <div id="prompt-textarea" contenteditable="true" role="textbox" aria-label="Message the mock AI"></div>
+      <button type="submit" data-testid="send-button" aria-label="Send prompt">Send</button>
+    </form>
+  </body>
+</html>

@@ -137,8 +137,10 @@ async function setup() {
   // the panel iframe cannot load in this DOM (no chrome-extension:// here): keep it as an empty frame
   Object.defineProperty(HTMLIFrameElement.prototype, 'src', { configurable: true, get: () => '', set: () => {} });
   // the content script runs first (document_start), then the page's own script
-  const agent = await startAgent(window, mockAdapter, rt, FAST);
+  // (not awaited: at document_start the page's scripts run while our settings are still being read)
+  const started = startAgent(window, mockAdapter, rt, FAST);
   const page = pageScript();
+  const agent = await started;
   const { contentSide, panelSide } = portPair({ id: EXT, url: PANEL, origin: `chrome-extension://${EXT}` });
   const link = new SiteLink(panelSide as never);
   const moved: string[] = [];
@@ -181,6 +183,8 @@ describe('e2e on the mock chat page: the page never holds a real value', () => {
     Object.defineProperty(paste, 'clipboardData', { value: { files: [], getData: () => MESSAGE } });
     box.dispatchEvent(paste);
     await until(() => moved.length === 1);
+    // the page's own listeners never fired for those keys or that paste
+    expect(page.seen.filter((s) => /^(keydown|keypress|keyup|paste|input|beforeinput):/.test(s))).toEqual([]);
     expect(moved[0]).toBe(MESSAGE);
     expect(box.textContent).toBe('');
 

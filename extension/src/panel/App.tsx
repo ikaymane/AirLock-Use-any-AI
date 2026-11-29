@@ -94,8 +94,14 @@ export function App({ env }: { env: PanelEnv }) {
         );
         box.current?.focus();
       } else if (m.t === 'focus') {
-        if (m.key) setDraft((d) => d + m.key);
-        box.current?.focus();
+        const el = box.current;
+        if (!el) return;
+        el.focus();
+        // written into the field at once: the next keys, typed here directly, land after it
+        if (m.key) {
+          el.setRangeText(m.key, el.selectionStart, el.selectionEnd, 'end');
+          setDraft(el.value);
+        }
       }
     });
     void env.nano().then(setNano);
