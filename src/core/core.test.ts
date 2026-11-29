@@ -127,6 +127,30 @@ describe('answer check', () => {
   });
 });
 
+const span2 = (text: string, value: string) => ({ start: text.indexOf(value), end: text.indexOf(value) + value.length, type: 'PERSON' as const, value, source: 'nano' as const, confidence: 0.75 });
+
+describe('a half-sealed name the gate stops on', () => {
+  it('is shown as the user typed it, so protecting it (or ignoring it) works', async () => {
+    const v = new Vault();
+    const raw = 'Present: Feniq Dalmar. Manager: Feniq Quorewen.';
+    v.seal(raw, [span2(raw, 'Feniq Dalmar')]);
+    const { sealed } = v.seal(raw, [span2(raw, 'Feniq Dalmar'), { ...span2(raw, 'Feniq'), start: raw.lastIndexOf('Feniq'), end: raw.lastIndexOf('Feniq') + 5 }]);
+    expect(sealed).not.toContain('Feniq');
+    expect(sealed).toContain('Quorewen');
+    const g = await runGate(sealed, v, { useNano: false, policy: null });
+    const shown = [...(g.hits ?? []).map((h) => h.value), ...g.suggestions.map((x) => x.text)];
+    expect(shown).toContain('Feniq Quorewen');
+    // protecting what is shown solves it
+    const again = v.seal(raw, [span2(raw, 'Feniq Dalmar'), span2(raw, 'Feniq Quorewen')]).sealed;
+    expect(again).not.toContain('Quorewen');
+    const after = await runGate(again, v, { useNano: false, policy: null });
+    expect([...(after.hits ?? []), ...after.suggestions]).toEqual([]);
+    // and ignoring it is remembered
+    const ignored = await runGate(sealed, v, { useNano: false, policy: null, ignored: ['Feniq Quorewen'] });
+    expect(ignored.suggestions).toEqual([]);
+  });
+});
+
 describe('pipeline', () => {
   it('cloud only ever sees sealed text', async () => {
     const seen: string[] = [];
