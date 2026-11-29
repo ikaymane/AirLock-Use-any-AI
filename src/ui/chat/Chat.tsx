@@ -60,6 +60,15 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
+  // PDF and Word files being read on this device; `filesRef` is the list as it is now, not as this render saw it
+  const [reading, setReading] = useState<{ id: string; name: string; step: string }[]>([]);
+  const readers = useRef(new Map<string, AbortController>());
+  const filesRef = useRef<Attachment[]>([]);
+  filesRef.current = files;
+  const stopReading = useCallback((id?: string) => {
+    for (const [k, c] of readers.current) if (!id || k === id) (c.abort(), readers.current.delete(k));
+    setReading((rs) => (id ? rs.filter((r) => r.id !== id) : []));
+  }, []);
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const [nanoImages, setNanoImages] = useState(false);
   const [stop, setStop] = useState<StopState | null>(null);
@@ -183,6 +192,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setStop(null);
     pending.current = null;
     setDraft('');
+    stopReading();
     setFiles([]);
     setImages([]);
     setSideOpen(false);
@@ -200,7 +210,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setTurns(turnsOf(s));
     setStop(null);
     pending.current = null;
-    if (!keepDraft) (setDraft(''), setFiles([]), setImages([]));
+    if (!keepDraft) (stopReading(), setDraft(''), setFiles([]), setImages([]));
     setSideOpen(false);
     setAtBottom(true);
     setTimeout(() => composer.current?.focus(), 0);
@@ -264,7 +274,6 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   };
 
   const attach = async (list: File[]) => {
-    let current = files;
     const refused: string[] = [];
     let imgCount = images.length;
     for (const f of list) {
@@ -280,11 +289,23 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         void processImage(img);
         continue;
       }
-      const r = await readAttachment(f, current);
-      if (r.ok) current = [...current, r.file];
-      else refused.push(`${r.name}: ${r.reason}`);
+      const id = crypto.randomUUID();
+      const ac = new AbortController();
+      readers.current.set(id, ac);
+      setReading((rs) => [...rs, { id, name: f.name, step: 'Opening' }]);
+      const r = await readAttachment(f, filesRef.current, {
+        signal: ac.signal,
+        onStep: (step) => setReading((rs) => rs.map((x) => (x.id === id ? { ...x, step } : x))),
+      });
+      if (ac.signal.aborted) continue; // removed, or another chat was opened, while it was being read
+      stopReading(id);
+      if (!r.ok) {
+        refused.push(`${r.name}: ${r.reason}`);
+        continue;
+      }
+      filesRef.current = [...filesRef.current, r.file];
+      setFiles(filesRef.current);
     }
-    setFiles(current);
     if (stop) (setStop(null), (pending.current = null));
     if (refused.length) showToast(refused[0] + (refused.length > 1 ? ` (+${refused.length - 1} more)` : ''));
     composer.current?.focus();
@@ -369,7 +390,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     const text = (textArg ?? draft).trim();
     const attached = files;
     const imgs = images;
-    if ((!text && !attached.length && !imgs.length) || streaming || preparing || imgs.some((i) => i.status === 'reading')) return;
+    if ((!text && !attached.length && !imgs.length) || streaming || preparing || reading.length || imgs.some((i) => i.status === 'reading')) return;
     // files and text-only images become part of the message: detected, sealed and gated with it
     const prompt = withImageText(composePrompt(text, attached), imgs);
     setPreparing(true);
@@ -641,6 +662,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           onSendAsIs={() => void sendAsIs()}
           onEdit={() => (setStop(null), (pending.current = null), composer.current?.focus())}
           files={files}
+          reading={reading}
           images={images.map((i) => ({
             id: i.id,
             name: i.name,
@@ -661,6 +683,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           }}
           onAttach={(list) => void attach(list)}
           onRemoveFile={(fid) => {
+            stopReading(fid);
             setFiles((fs) => fs.filter((f) => f.id !== fid));
             setImages((xs) => xs.filter((x) => x.id !== fid));
             if (stop) (setStop(null), (pending.current = null));

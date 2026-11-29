@@ -130,28 +130,58 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
   return out;
 }
 
-export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number } = {}): Promise<Span[] | null> {
-  const ignore = opts.ignore ?? [];
-  const out: Span[] = [];
-  if (Date.now() < pausedUntil) return null;
-  try {
-    for (let off = 0; off < text.length; off += CHUNK) {
-      const chunk = text.slice(off, off + CHUNK);
-      const found = await askNano(chunk, { ignore, timeoutMs: opts.timeoutMs });
-      out.push(...nanoSpans(chunk, found, { ignore, offset: off }));
+/** Cut at a line end or a space, so a name is never split between two prompts. */
+export function nanoChunks(text: string): { off: number; chunk: string }[] {
+  const out: { off: number; chunk: string }[] = [];
+  for (let off = 0; off < text.length; ) {
+    let end = Math.min(text.length, off + CHUNK);
+    if (end < text.length) {
+      const line = text.lastIndexOf('\n', end);
+      const space = text.lastIndexOf(' ', end);
+      if (line > off + CHUNK / 2) end = line + 1;
+      else if (space > off + CHUNK / 2) end = space + 1;
     }
-    timeoutsInARow = 0;
-    return out;
-  } catch (err) {
-    const msg = (err as Error).message;
-    if (/timed out/i.test(msg) && ++timeoutsInARow >= 2) {
-      pausedUntil = Date.now() + PAUSE_MS;
-      timeoutsInARow = 0;
-      console.info('[airlock] Gemini Nano is busy: rules tier only for the next minute');
-    }
-    console.info('[airlock] Nano tier unavailable, rules tier only:', msg);
-    return null;
+    out.push({ off, chunk: text.slice(off, end) });
+    off = end;
   }
+  return out;
+}
+
+const BUDGET_MS = 60_000; // all the prompts for one text (a long attached document)
+
+/**
+ * What Nano found, or null when it read nothing. `complete` is false when only a part was read (one
+ * prompt failed, or a long document ran out of time): what it did find still counts, but the caller
+ * must not say the whole text had Nano's reading.
+ */
+export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number } = {}): Promise<{ spans: Span[]; complete: boolean } | null> {
+  const ignore = opts.ignore ?? [];
+  const spans: Span[] = [];
+  if (Date.now() < pausedUntil) return null;
+  const until = Date.now() + BUDGET_MS;
+  let read = 0;
+  const chunks = nanoChunks(text);
+  for (const { off, chunk } of chunks) {
+    if (Date.now() > until) break;
+    try {
+      const found = await askNano(chunk, { ignore, timeoutMs: opts.timeoutMs });
+      for (const s of nanoSpans(chunk, found, { ignore, offset: off })) spans.push(s);
+      timeoutsInARow = 0;
+      read++;
+    } catch (err) {
+      const msg = (err as Error).message;
+      console.info('[airlock] Nano did not read a part, rules tier only there:', msg);
+      if (!/timed out/i.test(msg)) {
+        if (!read) break; // not available at all: do not try the rest
+      } else if (++timeoutsInARow >= 2) {
+        pausedUntil = Date.now() + PAUSE_MS;
+        timeoutsInARow = 0;
+        console.info('[airlock] Gemini Nano is busy: rules tier only for the next minute');
+        break;
+      }
+    }
+  }
+  return read ? { spans, complete: read === chunks.length } : null;
 }
 
 /** Nano's JSON, even wrapped in a ```json fence or a sentence; anything unreadable throws (rules tier carries on). */

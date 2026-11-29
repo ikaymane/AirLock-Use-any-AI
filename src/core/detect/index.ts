@@ -93,7 +93,7 @@ export async function detect(text: string, opts: DetectOptions): Promise<{ spans
   if (!opts.useNano) return { spans: base, tier: 'rules' };
   const nano = await detectNano(text);
   if (nano === null) return { spans: base, tier: 'rules' };
-  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...nano])), opts.ignored), tier: 'rules+nano' };
+  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...nano.spans])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules' };
 }
 
 function filterIgnored(spans: Span[], ignored?: string[]) {

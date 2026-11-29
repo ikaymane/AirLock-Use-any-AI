@@ -49,6 +49,8 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react(), csp(), noSecretsInBundle([debugToken])],
     define: { __APPCHECK_DEBUG_TOKEN__: JSON.stringify(command === 'serve' ? debugToken : '') },
+    worker: { format: 'es' }, // the pdf.js worker is a module
+    optimizeDeps: { include: ['pdfjs-dist', 'tesseract.js'] }, // loaded on first use: no dev-server reload then
     build: { sourcemap: false }, // don't ship readable source maps (hunt-source-leak)
     test: { environment: 'node' },
   };

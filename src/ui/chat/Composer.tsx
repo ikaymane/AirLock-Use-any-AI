@@ -34,7 +34,9 @@ interface Props {
   onSendAsIs(): void;
   onEdit(): void;
   /** Files attached to the next message (read on this device; only their sealed text is sent). */
-  files: { id: string; name: string; size: number }[];
+  files: { id: string; name: string; size: number; note?: string }[];
+  /** Documents still being read on this device. */
+  reading: { id: string; name: string; step: string }[];
   /** Images being read / ready: a painted-over copy, or text only. */
   images: ComposerImage[];
   onToggleImageMode(id: string): void;
@@ -75,7 +77,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
 
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const reading = p.images.some((i) => i.status === 'reading');
+  const reading = p.reading.length > 0 || p.images.some((i) => i.status === 'reading');
   const canSend = (!!p.value.trim() || p.files.length > 0 || p.images.some((i) => i.status === 'ready')) && !reading && !p.streaming && !p.preparing && !p.disabledReason;
   const take = (list: FileList | null | undefined) => {
     const files = [...(list ?? [])];
@@ -170,14 +172,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
             ))}
           </ul>
         )}
-        {p.files.length > 0 && (
+        {p.files.length + p.reading.length > 0 && (
           <ul className="cl-files" aria-label="Attached files">
             {p.files.map((f) => (
               <li key={f.id} className="cl-file" title={`${f.name}: read on this device; only its protected text is sent`}>
                 <FileText width={15} height={15} />
                 <span className="cl-file-name">{f.name}</span>
-                <span className="cl-file-size">{kb(f.size)}</span>
+                <span className="cl-file-size">{f.note ?? kb(f.size)}</span>
                 <button type="button" className="cl-file-x" aria-label={`Remove ${f.name}`} onClick={() => p.onRemoveFile(f.id)}>
+                  <Close width={13} height={13} />
+                </button>
+              </li>
+            ))}
+            {p.reading.map((r) => (
+              <li key={r.id} className="cl-file" aria-busy="true">
+                <span className="cl-spin" />
+                <span className="cl-file-name">{r.name}</span>
+                <span className="cl-file-size" role="status">
+                  {r.step}…
+                </span>
+                <button type="button" className="cl-file-x" aria-label={`Stop reading ${r.name}`} onClick={() => p.onRemoveFile(r.id)}>
                   <Close width={13} height={13} />
                 </button>
               </li>
@@ -222,7 +236,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               type="button"
               className="cl-icon-btn cl-attach"
               aria-label="Attach a file or image"
-              title="Attach a text file or an image. It is read and protected on this device."
+              title="Attach a PDF, a Word or text file, or an image. It is read and protected on this device."
               disabled={!!p.disabledReason || p.streaming}
               onClick={() => picker.current?.click()}
             >

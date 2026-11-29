@@ -84,8 +84,8 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   if (opts.useNano) {
     const nano = await detectNano(sealed, { ignore: fakes, timeoutMs: 6000 });
     if (nano) {
-      for (const s of nano) if (!isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase())) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
-      checks.push({ name: 'Nano second opinion', passed: true, detail: nano.length ? 'Suggestions below' : 'Nothing suspicious' });
+      for (const s of nano.spans) if (!isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase())) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
+      if (nano.complete) checks.push({ name: 'Nano second opinion', passed: true, detail: nano.spans.length ? 'Suggestions below' : 'Nothing suspicious' });
     }
   }
 

@@ -1,7 +1,8 @@
-// Self-host the on-device OCR (tesseract.js): worker, WebAssembly cores and language models are
-// copied from node_modules into public/ocr/, so images are read with no third-party CDN and the
-// CSP can stay 'self'. Runs before dev and build.
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+// Self-host the on-device readers, so files are read with no third-party CDN and the CSP can stay 'self':
+//   public/ocr/  tesseract.js worker, WebAssembly cores and language models (images, scanned pages)
+//   public/pdf/  pdf.js data: character maps, standard fonts, image decoders (no script engine: never copied)
+// Runs before dev and build.
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const OUT = 'public/ocr';
@@ -19,3 +20,15 @@ for (const [from, to] of files) {
   copyFileSync(from, dest);
 }
 console.log(`[ocr] ${files.length} files in ${OUT}`);
+
+const PDF = 'node_modules/pdfjs-dist';
+let n = 0;
+for (const [dir, keep] of [['cmaps', /\.bcmap$/], ['standard_fonts', /\.(?:pfb|ttf)$/], ['wasm', /^(?:openjpeg|jbig2|qcms_bg)\.wasm$/], ['iccs', /\.icc$/]]) {
+  if (!existsSync(join(PDF, dir))) throw new Error(`PDF asset missing: ${dir} (run npm install)`);
+  mkdirSync(join('public/pdf', dir), { recursive: true });
+  for (const f of readdirSync(join(PDF, dir)).filter((x) => keep.test(x))) {
+    copyFileSync(join(PDF, dir, f), join('public/pdf', dir, f));
+    n++;
+  }
+}
+console.log(`[pdf] ${n} files in public/pdf`);

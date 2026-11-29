@@ -9,7 +9,7 @@ describe('attachments', () => {
   it('reads text files and refuses the rest with a reason', async () => {
     const ok = await readAttachment(file('staff.csv', 'name,email\nOdile Marchand,odile@x.fr\n'));
     expect(ok.ok && ok.file.text).toBe('name,email\nOdile Marchand,odile@x.fr\n');
-    for (const [name, type] of [['photo.png', 'image/png'], ['cv.pdf', 'application/pdf'], ['cv.docx', ''], ['run.exe', '']])
+    for (const [name, type] of [['photo.png', 'image/png'], ['cv.pdf', 'application/pdf'], ['cv.docx', ''], ['cv.doc', ''], ['run.exe', '']])
       expect((await readAttachment(file(name, 'x', type))).ok).toBe(false);
     expect((await readAttachment(file('big.txt', 'a'.repeat(MAX_FILE_BYTES + 1)))).ok).toBe(false);
     expect((await readAttachment(file('empty.txt', '  \n'))).ok).toBe(false);
