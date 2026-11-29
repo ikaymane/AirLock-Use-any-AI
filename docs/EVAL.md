@@ -58,9 +58,9 @@ app's own prompt, schema and 8 s limit (`scripts/nano-eval.js`); both columns us
 | wikineural (real text) | 100 | 28/51 → **47/51** | 28/51 → 47/51 | 6 → 7 |
 | nemotron | 20 | 71/77 → **77/77** | 18/18 → 18/18 | 3 → 10 |
 | gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 3 |
-| ai4privacy | 20 | 73/101 → **78/101** | 7/18 → 10/18 | 14 → 35 |
+| ai4privacy | 20 | 73/101 → **78/101** | 7/18 → 10/18 | 14 → 34 |
 | gretel_finance | 20 | 58/71 → **61/71** | 33/41 → 35/41 | 33 → 48 |
-| **All** | **180** | **301 → 339 of 376 (80.1% → 90.2%)** | **94 → 122 of 140 (67.1% → 87.1%)** | **58 → 103 (6.4 → 11.4 /1k words)** |
+| **All** | **180** | **301 → 339 of 376 (80.1% → 90.2%)** | **94 → 122 of 140 (67.1% → 87.1%)** | **58 → 102 (6.4 → 11.3 /1k words)** |
 
 - **The trade-off.** Nano adds recall and false positives together: +10 points of recall for +5 false
   positives per 1,000 words (of those Nano adds, about half are tagged as companies, a quarter as
@@ -68,8 +68,12 @@ app's own prompt, schema and 8 s limit (`scripts/nano-eval.js`); both columns us
 - **Nothing got worse.** No value protected by the rules alone was exposed by adding Nano.
 - **Filter.** Looking only at tune documents, Nano items that protect no one are now dropped
   (placeholders, quantities and years tagged as companies, form words, matches inside other words),
-  and a link tagged as a company keeps its scheme. Held-out false positives 115 → 103 (wikineural
+  and a link tagged as a company keeps its scheme. Held-out false positives 115 → 102 (wikineural
   14 → 7), round-trip errors 1 → 0, recall unchanged (339/376).
+- **Ordinary prompts.** The datasets hold no plain questions, and Nano often returns the request itself
+  as an "other" item ("Traduis ce texte en anglais"), which was then sealed as a company. On 40 ordinary
+  prompts we wrote (English and French, nothing personal in them; written after the rule), 19
+  were altered before, 3 after. The 3 hold a capitalised word, which could be a name, so they stay protected.
 - **Nano is not always there.** 13 of 180 prompts (7%) ran past 8 s; those documents count above with
   the rules tier only, as they do in the app.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total

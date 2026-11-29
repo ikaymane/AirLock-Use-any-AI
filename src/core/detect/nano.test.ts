@@ -58,6 +58,19 @@ describe('Gemini Nano items that protect no one are dropped', () => {
   it('a link keeps its scheme, so it is still a link once sealed', () => {
     expect(vals('see http://intranet.acme.example:8080/x', 'http://intranet.acme.example', 'OTHER')).toEqual(['ORG:intranet.acme.example']);
   });
+  it('the request itself is never sealed as a company', () => {
+    for (const q of ['Traduis ce texte en anglais', 'is this contract fair', 'Explique-moi la photosynthèse simplement.'])
+      expect(vals(q, q, 'OTHER')).toEqual([]);
+    const q = 'What is the item and the total on this invoice?';
+    expect(vals(q, q, 'ORG')).toEqual([]);
+    expect(vals(`Hello. ${q}`, q, 'OTHER')).toEqual([]);
+  });
+  it('but anything that could hold a name, a number, a secret or another script is kept', () => {
+    for (const x of ['is Zorvan still my client', 'my badge is 48213', 'my login is ana_ruiz', 'acme widgets', 'correct horse battery staple', 'هل هذا العقد عادل'])
+      expect(vals(x, x, 'OTHER')).toHaveLength(1);
+    for (const type of ['PERSON', 'SECRET', 'ADDRESS']) expect(vals('the old mill house', 'the old mill house', type)).toHaveLength(1);
+    expect(vals('ask at the old mill', 'the old mill', 'OTHER')).toHaveLength(1);
+  });
   it('hostile items stay fast', () => {
     const t = performance.now();
     for (const x of ['x'.repeat(50_000), '['.repeat(50_000), ' '.repeat(50_000) + 'a', 'a+'.repeat(25_000), '1'.repeat(50_000), 'the '.repeat(12_000)])

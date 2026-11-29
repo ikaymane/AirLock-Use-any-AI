@@ -85,6 +85,25 @@ function onlyGenericWords(t: string): boolean {
   return words.length > 0 && words.every((w) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w));
 }
 
+const GRAMMAR_WORDS = new Set([
+  ...FUNCTION_WORDS,
+  ...'my your is are was do does did can could should would what who how why when where which est sont mon ma mes ton ta tes son sa ses quel quelle quels quelles qui que quoi comment pourquoi moi'.split(' '),
+]);
+const SENTENCE_START = /(?:^|[.!?:…\n])["'«“(\s]{0,3}$/u;
+
+/**
+ * Nano sometimes returns the request itself as "OTHER" ("Traduis ce texte en anglais"): sealed as a
+ * company, the AI would receive a fake company instead of the question. Deliberately narrow: no digit,
+ * no symbol, no capital after the first letter (so no name in it), Latin script, at least one grammar
+ * word. Typed items (PERSON, SECRET, ADDRESS…) never reach this, an "ORG" only when it is long.
+ */
+function isPlainSentence(type: EntityType, nanoType: string, t: string): boolean {
+  if (type !== 'ORG' || t.length > 400) return false;
+  if (!/^\p{Script=Latin}[\p{Script=Latin}\s'’,;.!?…-]*$/u.test(t) || /\p{Lu}/u.test(t.slice(1))) return false;
+  const words = t.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.length >= (nanoType === 'ORG' ? 5 : 3) && words.some((w) => GRAMMAR_WORDS.has(w));
+}
+
 /** Nano's list -> spans in the chunk. */
 export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?: string[]; offset?: number } = {}): Span[] {
   const off = opts.offset ?? 0;
@@ -98,7 +117,9 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
     const skip = type === 'ORG' ? (/^[a-z][a-z0-9+.-]{0,15}:\/\//i.exec(t)?.[0].length ?? 0) : 0;
     if (t.length - skip < 2) continue;
     const generic = (type === 'PERSON' || type === 'ORG') && onlyGenericWords(t);
+    const sentence = isPlainSentence(type, e.type, t);
     for (const pos of findAll(chunk, t)) {
+      if (sentence && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos))) continue;
       // "Le", "He" and "An" are surnames too: after a title they are kept
       if (generic && !TITLE_BEFORE.test(chunk.slice(Math.max(0, pos - 14), pos))) continue;
       const a = pos + skip;
