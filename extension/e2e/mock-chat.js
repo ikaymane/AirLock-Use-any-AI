@@ -54,7 +54,7 @@
       bubble('user', text);
       box.replaceChildren();
       // the "AI" answers with the (fake) values it was given, streamed
-      const name = (text.match(/reply to ([A-Z][a-z]+ [A-Z][a-z]+)/) || [])[1] || 'you';
+      const name = (text.match(/reply to (.+?) \(/) || [])[1] || 'you';
       const email = (text.match(/\(([^,\s]+@[^,\s]+),/) || [])[1] || 'your address';
       const full = `Dear ${name},\n\nYour refund is confirmed. We will write to ${email} today.`;
       const a = bubble('assistant', '');

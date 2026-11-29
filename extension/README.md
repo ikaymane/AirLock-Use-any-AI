@@ -121,8 +121,7 @@ ever fails, it says so at once: load `extension/dist` by hand once in that profi
   on those selectors, which use test ids and data attributes, never UI text, so they work in every UI
   language. **Checked live in the real Google Chrome 158, 29 Nov 2026**, with `npm run live:ext`:
   ChatGPT and Gemini signed out, in 14 languages and scripts (en, fr, es, de, ar, he, zh, ja, ko, ru,
-  hi, th, emoji, multi-line); Claude signed in, in en and ar (fr and ja also ran, before the checker
-  could decode claude.ai's binary bodies: their pages showed no real value). In every run the message request
+  hi, th, emoji, multi-line); Claude signed in, in en, fr, ar and ja; Gemini signed in too. In every run the message request
   held only fakes, no request body held a planted value, the site page showed no real value, and the
   answer was restored in our panel. The live runs found gaps, each failing closed or sending nothing
   real, each now fixed and covered by a test: ChatGPT's newer answer DOM; Gemini's and Claude's send
@@ -141,7 +140,11 @@ ever fails, it says so at once: load `extension/dist` by hand once in that profi
 - **Gemini Nano is optional.** Without it, detection is the rules + policy tier (on device, instant),
   and the panel says so.
 - Conversation history restored after a reload is the panel's own (encrypted, 8 h idle expiry), not the
-  site's.
+  site's. Expired conversations are shredded when the panel starts, even the ones never reopened.
+- **Stop** works at every moment: pressed while Airlock is still checking, nothing leaves; pressed after
+  the site got the message, the panel says it had already left (fakes only). Opening another
+  conversation while an answer streams ends that answer with a message, never with another
+  conversation's text, and an answer that never finishes is reported, never passed as complete.
 
 ## Code map
 

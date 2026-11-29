@@ -137,7 +137,7 @@ async function main() {
     pass('page DOM holds no real value (the restored answer lives only in our iframe)');
 
     step('attachments: a file dropped on the site, and one picked in our panel');
-    const fakeName = (sent[0].match(/reply to ([A-Z][a-z]+ [A-Z][a-z]+)/) ?? [])[1];
+    const fakeName = (sent[0].match(/reply to (.+?) \(/) ?? [])[1];
     const seenBefore = (await page.evaluate(() => window.__seen.length));
     await page.evaluate((text) => {
       const dt = new DataTransfer();

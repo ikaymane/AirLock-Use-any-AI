@@ -12,7 +12,9 @@ export type FlowResult =
   | { status: 'blocked'; reason: string; hits: { value: string; type: EntityType }[]; manual: Manual[]; fixable: boolean }
   | { status: 'done' | 'stopped'; sealed: string; answerSealed: string; flags: AnswerFlag[]; fakes: Fake[] };
 
-export const CHECK_FAILED = 'Airlock could not check this message on this device, so nothing was sent.';
+export const STOPPED_UNSENT = 'Stopped. Nothing was sent.';
+export const STOPPED_SENT = 'Stopped. The site had already received the protected message (fakes only).';
+export const CHECK_FAILED ='Airlock could not check this message on this device, so nothing was sent.';
 
 /** Every place a gate hit appears in the input, as manual spans: "Protect & send" seals them. */
 export function hitSpans(input: string, hits: { value: string; type: EntityType }[]): Manual[] {
@@ -54,6 +56,8 @@ export async function sendProtected(
     const extra = hitSpans(prompt, hits);
     return { status: 'blocked', reason: failed ? `${failed.name}: ${failed.detail}` : 'Something sensitive would leave.', hits, manual: [...manual, ...extra], fixable: extra.length > 0 };
   }
+  // Stop pressed while checking: nothing leaves, and no receipt claims it did
+  if (hooks.signal?.aborted) return { status: 'error', error: STOPPED_UNSENT, sent: false };
   const fakes = fakesOf(p, s);
   hooks.onSealed?.(p.sealed, fakes);
   let sent = false;
@@ -69,7 +73,9 @@ export async function sendProtected(
     return { status: 'error', error: r.status === 'blocked' ? 'Blocked before sending: nothing left this device.' : "You're offline. Nothing was sent.", sent: false };
   } catch (e) {
     const msg = (e as Error)?.message || 'Something went wrong.';
-    if (sent || (e as { sent?: boolean })?.sent === true) return { status: 'error', error: `The answer could not be read: ${msg}`, sent: true };
+    const left = sent || (e as { sent?: boolean })?.sent === true;
+    if ((e as Error)?.name === 'AbortError') return left ? { status: 'error', error: STOPPED_SENT, sent: true } : { status: 'error', error: STOPPED_UNSENT, sent: false };
+    if (left) return { status: 'error', error: `The answer could not be read: ${msg}`, sent: true };
     return { status: 'error', error: /nothing was sent/i.test(msg) ? msg : `${msg} Nothing was sent.`, sent: false };
   }
 }

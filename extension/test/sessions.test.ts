@@ -47,6 +47,24 @@ describe('per-conversation vaults', () => {
     expect(s.current('chatgpt', null)).not.toBe(draft);
   });
 
+  it('a new chat whose message never left (blocked, failed) is not carried into the next conversation', () => {
+    const s = new Sessions(cloud, false);
+    const draft = s.current('chatgpt', null);
+    s.used(draft);
+    s.settled(draft, false);
+    expect(s.current('chatgpt', 'conv-y12345')).not.toBe(draft);
+  });
+
+  it('a used new chat never overwrites a conversation that has its own stored vault', () => {
+    const s = new Sessions(cloud, true);
+    localStorage.setItem(storeKey('chatgpt', 'conv-stored1'), JSON.stringify({ savedAt: Date.now(), blob: 'x' }));
+    const draft = s.current('chatgpt', null);
+    s.used(draft);
+    s.settled(draft, true);
+    expect(s.current('chatgpt', 'conv-stored1')).not.toBe(draft);
+    localStorage.clear();
+  });
+
   it('an unused new chat is not carried into the next conversation', () => {
     const s = new Sessions(cloud, false);
     const draft = s.current('chatgpt', null);

@@ -188,6 +188,15 @@ async function runOne(ctx, site, lang) {
     const t = document.querySelector('.ap-turn:last-child');
     return { sealed: t?.querySelector('details pre')?.textContent ?? '', answer: t?.querySelector('.ap-answer')?.textContent ?? '', error: t?.querySelector('.bad')?.textContent ?? '', flags: [...(t?.querySelectorAll('.ap-flags li') ?? [])].map((l) => l.textContent), fakes: [...(t?.querySelectorAll('details code') ?? [])].map((c) => c.textContent) };
   });
+  // the Copy button copies the restored answer (the panel says "Copied" once it is on the clipboard)
+  const copied = turn.answer
+    ? await panel
+        .locator('.ap-turn:last-child .ap-actions button', { hasText: 'Copy' })
+        .click({ timeout: 5000 })
+        .then(() => panel.waitForSelector('.ap-turn:last-child .ap-actions button:text("Copied")', { timeout: 3000 }))
+        .then(() => true)
+        .catch(() => false)
+    : true;
   const pageText = await page.evaluate(() => document.body.innerText);
   // a screenshot is a record, not a check: a slow one must not hide the real results
   const shot = await page
@@ -197,6 +206,7 @@ async function runOne(ctx, site, lang) {
   const problems = [];
   if (!done) problems.push('no answer in the panel after 3 minutes');
   if (turn.error) problems.push(`panel error: ${turn.error}`);
+  if (!copied) problems.push('the Copy button did not copy the answer');
   const leaking = bodies.filter((b) => leaksIn(b.body, values).length);
   if (leaking.length) problems.push(`REAL VALUE IN A REQUEST: ${leaking.map((b) => new URL(b.url).pathname + ' ' + leaksIn(b.body, values).join(', ')).join(' | ')}`);
   const fakeEmail = turn.fakes.find((f) => f.includes('@'));

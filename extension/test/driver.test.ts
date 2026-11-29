@@ -100,4 +100,57 @@ describe('SiteDriver', () => {
     expect(b.out).toEqual([{ t: 'failed', id: 'm2', reason: expect.any(String) }]);
     expect(site.sent).toEqual(['one']);
   });
+
+  it('Stop before the click: nothing is sent and the box is cleared', async () => {
+    const site = fakeSite('chatgpt', () => 'answer');
+    const d = new SiteDriver(document, site.adapter, { ...FAST, settleWrite: 60 });
+    const { out, emit } = collect();
+    const p = d.send('m1', 'sealed text', emit);
+    d.stop('m1'); // during the settle wait, before the click
+    await p;
+    expect(site.sent).toEqual([]);
+    expect(out).toEqual([{ t: 'failed', id: 'm1', reason: 'Stopped. Nothing was sent.' }]);
+    expect(site.box().textContent).toBe('');
+  });
+
+  it('Stop clicks only a real stop button, never the answer element', async () => {
+    const a = adapter('claude');
+    document.body.innerHTML = '<div data-testid="assistant-message" data-is-streaming="true" id="msg"></div><button data-testid="chat-input-stop" id="stop">s</button>';
+    const clicked: string[] = [];
+    for (const id of ['msg', 'stop']) document.getElementById(id)!.addEventListener('click', () => clicked.push(id));
+    const d = new SiteDriver(document, a, FAST);
+    d.busy = 'm1';
+    d.stop('m1');
+    expect(clicked).toEqual(['stop']);
+  });
+
+  it('the answer never settles: a failure, never a cut-off answer passed as finished', async () => {
+    document.body.innerHTML = '<form><div id="prompt-textarea" contenteditable="true"></div><button data-testid="send-button">s</button></form><div class="thread"></div>';
+    document.querySelector('[data-testid="send-button"]')!.addEventListener('click', () => {
+      const h = document.createElement('div');
+      h.setAttribute('data-message-author-role', 'assistant');
+      h.className = 'markdown';
+      document.querySelector('.thread')!.append(h);
+      let i = 0;
+      const tick = () => ((h.textContent = `part ${i++}`), setTimeout(tick, 10));
+      tick();
+    });
+    const { out, emit } = collect();
+    await new SiteDriver(document, adapter('chatgpt'), { ...FAST, total: 300 }).send('m1', 'sealed', emit);
+    expect(out.at(-1)).toMatchObject({ t: 'failed', id: 'm1' });
+    expect(out.some((m) => m.t === 'answer' && m.done)).toBe(false);
+  });
+
+  it('the user opens another conversation mid-answer: its old answers are not taken for this one', async () => {
+    const site = fakeSite('chatgpt', () => 'never read');
+    history.replaceState(null, '', '/c/conv-aaaaaa');
+    const d = new SiteDriver(document, site.adapter, FAST);
+    const { out, emit } = collect();
+    const p = d.send('m1', 'sealed', emit);
+    setTimeout(() => history.replaceState(null, '', '/c/conv-bbbbbb'), 20);
+    await p;
+    history.replaceState(null, '', '/');
+    expect(out.at(-1)).toMatchObject({ t: 'failed', id: 'm1' });
+    expect(out.some((m) => m.t === 'answer' && m.done)).toBe(false);
+  });
 });

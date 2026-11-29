@@ -34,7 +34,9 @@ export class Sessions {
     const key = storeKey(site, conversationId);
     let s = this.map.get(key);
     if (s) return s;
-    if (prev === null && this.draft && this.draftUsed) {
+    // the draft becomes this conversation only if it was used and the site has nothing stored under
+    // this id yet: a conversation with its own stored vault is never overwritten by a draft
+    if (prev === null && this.draft && this.draftUsed && !this.stored(key)) {
       s = this.draft;
       if (this.persist) s.persistAs({ storeKey: key, keyId: KEY_ID });
       this.draft = null;
@@ -46,11 +48,32 @@ export class Sessions {
   private newDraft() {
     this.draft = new AirlockSession(this.cloud, false);
     this.draftUsed = false;
+    this.draftSent = false;
   }
+
+  private stored(key: string): boolean {
+    try {
+      return this.persist && typeof localStorage !== 'undefined' && localStorage.getItem(key) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A message has left the draft (or never did): only then does the draft belong to the next
+   *  conversation the site opens. */
+  private draftSent = false;
 
   /** Called when a message starts in a session. */
   used(s: AirlockSession) {
     if (s === this.draft) this.draftUsed = true;
+  }
+
+  /** Called when a message ends: a blocked or failed one that never left does not make the draft
+   *  belong to the next conversation. */
+  settled(s: AirlockSession, sent: boolean) {
+    if (s !== this.draft) return;
+    if (sent) this.draftSent = true;
+    else if (!this.draftSent) this.draftUsed = false;
   }
 
   /** Forget everything: every conversation's vault, its storage and the encryption key. */
@@ -60,6 +83,7 @@ export class Sessions {
     this.map.clear();
     this.draft = null;
     this.draftUsed = false;
+    this.draftSent = false;
     this.lastId = undefined;
     await wipeStorage(storage);
   }

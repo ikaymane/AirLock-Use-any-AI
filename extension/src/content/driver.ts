@@ -80,7 +80,27 @@ export class SiteDriver {
   stop(id: string) {
     if (this.busy !== id) return;
     this.stopped.add(id);
-    findFirst<HTMLButtonElement>(this.doc, this.site.streaming)?.click();
+    // the streaming list also holds non-buttons (Claude's message container, ChatGPT's unfinished
+    // answer): only a real button is clicked, never an answer element
+    for (const s of this.site.streaming) {
+      let el: Element | null = null;
+      try {
+        el = this.doc.querySelector(s);
+      } catch {
+        continue;
+      }
+      if (el instanceof HTMLButtonElement) {
+        el.click();
+        return;
+      }
+    }
+  }
+
+  private stoppedBeforeSending(id: string, box: Element, emit: (m: ToPanel) => void): boolean {
+    if (!this.stopped.has(id)) return false;
+    this.clear(box);
+    emit({ t: 'failed', id, reason: 'Stopped. Nothing was sent.' });
+    return true;
   }
 
   /** Fail closed: any problem before the click clears the box and reports, nothing is sent. */
@@ -101,6 +121,7 @@ export class SiteDriver {
       // claude.ai: an old draft went out instead). Let it settle, then the box must still hold exactly
       // the sealed text, nothing else.
       await sleep(this.timing.settleWrite);
+      if (this.stoppedBeforeSending(id, box, emit)) return;
       if (!sameText(readTextbox(box), sealed) || this.textbox() !== box) {
         this.clear(box);
         return emit({ t: 'failed', id, reason: `Could not write into ${this.site.label}'s box. Nothing was sent.` });
@@ -111,6 +132,7 @@ export class SiteDriver {
         this.clear(box);
         return emit({ t: 'failed', id, reason: `${this.site.label} changed: its send button was not found. Nothing was sent.` });
       }
+      if (this.stoppedBeforeSending(id, box, emit)) return;
       // last look right before the click: the box still holds only the sealed text
       if (!sameText(readTextbox(box), sealed)) {
         this.clear(box);
@@ -134,22 +156,36 @@ export class SiteDriver {
     }
   }
 
+  private conversation(): string | null {
+    return this.site.conversationId(this.doc.defaultView?.location.pathname ?? '/');
+  }
+
+  /** The newest answer that was not on the page before sending. */
+  private newest(before: Set<Element>): Element | null {
+    return this.replies().filter((r) => !before.has(r)).at(-1) ?? null;
+  }
+
   private async watch(id: string, before: Set<Element>, emit: (m: ToPanel) => void) {
     const t0 = Date.now();
+    const conv = this.conversation();
     let last = '';
     let stableSince = Date.now();
     let reply: Element | null = null;
     while (Date.now() - t0 < this.timing.total) {
       await sleep(this.timing.poll);
+      // the user opened another conversation (a new chat getting its id is not a change): the
+      // answers on the page now are not this message's
+      const now = this.conversation();
+      if (conv !== null && now !== conv) return emit({ t: 'failed', id, reason: `You left the conversation on ${this.site.label} before the answer finished.` });
       if (!reply) {
-        reply = this.replies().find((r) => !before.has(r)) ?? null;
+        reply = this.newest(before);
         if (!reply) {
           if (Date.now() - t0 > this.timing.firstAnswer) return emit({ t: 'failed', id, reason: `No answer found on ${this.site.label} (the page may have changed).` });
           continue;
         }
       }
       // a site may re-render the answer element: follow the newest one
-      if (!reply.isConnected) reply = this.replies().find((r) => !before.has(r)) ?? reply;
+      if (!reply.isConnected) reply = this.newest(before) ?? reply;
       const text = this.answerText(reply);
       if (text !== last) {
         last = text;
@@ -159,6 +195,7 @@ export class SiteDriver {
       const settled = !this.streaming() && last && Date.now() - stableSince >= this.timing.settle;
       if (settled || (this.stopped.has(id) && !this.streaming())) return emit({ t: 'answer', id, sealed: last, done: true });
     }
-    emit({ t: 'answer', id, sealed: last, done: true });
+    // never pass a cut-off answer as a finished one
+    emit({ t: 'failed', id, reason: `The answer on ${this.site.label} took too long; Airlock stopped reading it.` });
   }
 }

@@ -14,6 +14,7 @@ type Pending = { onText?: (s: string) => void; resolve: (r: { text: string; sour
 
 /** An error after the site already got the sealed text carries `sent: true`. */
 const failure = (msg: string, sent: boolean) => Object.assign(new Error(msg), { sent });
+const stopped = (sent: boolean) => Object.assign(new DOMException('Stopped', 'AbortError'), { sent });
 
 export class SiteLink {
   state: SiteState | null = null;
@@ -74,6 +75,8 @@ export class SiteLink {
   }
 
   ask(sealed: string, onText?: (s: string) => void, signal?: AbortSignal): Promise<{ text: string; source: string }> {
+    // Stop pressed while the message was still being checked: it never leaves
+    if (signal?.aborted) return Promise.reject(stopped(false));
     if (!this.ready()) return Promise.reject(new Error('Protection paused on this site: nothing was sent.'));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
@@ -81,7 +84,8 @@ export class SiteLink {
       this.pending.set(id, p);
       signal?.addEventListener('abort', () => {
         this.send({ t: 'stop', id });
-        if (this.pending.delete(id)) reject(new DOMException('Stopped', 'AbortError'));
+        // the stop says whether the site already had the message
+        if (this.pending.delete(id)) reject(stopped(p.sent));
       }, { once: true });
       this.send({ t: 'send', id, sealed });
     });
@@ -89,7 +93,9 @@ export class SiteLink {
 
   cloud(): CloudPort {
     return {
-      configured: () => this.ready(),
+      // "configured" means a backend exists, and the site always does: a paused site is refused by
+      // ask() with its own message (not the engine's "add Firebase config" one)
+      configured: () => true,
       get model() {
         return 'host-site';
       },

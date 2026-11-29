@@ -75,7 +75,9 @@ export function App({ env }: { env: PanelEnv }) {
       const s = sessions.current(st.site, st.conversationId);
       if (s !== sessionRef.current) {
         setSession(s);
-        void s.ready.then(() => setTurns(turnsOf(s)));
+        sessionRef.current = s;
+        // only if it is still the shown session (a Forget or a switch may have happened meanwhile)
+        void s.ready.then(() => sessionRef.current === s && setTurns(turnsOf(s)));
       }
     },
     [sessions],
@@ -188,6 +190,7 @@ export function App({ env }: { env: PanelEnv }) {
         onSealed: (sealed, fakes) => patch(s, id, { status: 'sending', sealed, fakes, blocked: undefined }),
         onText: (soFar) => patch(s, id, { status: 'streaming', answerSealed: soFar }),
       });
+      sessions.settled(s, r.status === 'done' || r.status === 'stopped' || (r.status === 'error' && r.sent));
       if (r.status === 'blocked') {
         blockedRef.current.set(id, { prompt, text, files: attached, manual: r.manual });
         patch(s, id, { status: 'blocked', blocked: { reason: r.reason, hits: r.hits, fixable: r.fixable } });

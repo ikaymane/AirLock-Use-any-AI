@@ -88,7 +88,9 @@ function pageScript() {
     user.textContent = text;
     conv.append(user);
     // the AI answers using the (fake) values it was given, streamed in small chunks
-    const name = text.match(/reply to ([A-Z][a-z]+ [A-Z][a-z]+)/)?.[1] ?? 'you';
+    // the whole fake name, however many words it has ("Fatima El Amrani"): a mock AI that copied only
+    // two of them made this test fail at random, depending on the fake drawn
+    const name = text.match(/reply to (.+?) \(/)?.[1] ?? 'you';
     const email = text.match(/\(([^,\s]+@[^,\s]+),/)?.[1] ?? '';
     const full = `Dear ${name}, your refund is confirmed. We will write to ${email} today.`;
     const a = document.createElement('div');
