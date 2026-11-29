@@ -19,6 +19,10 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   const fakes = vault.allFakes();
   const isFake = (v: string, type: EntityType) => fakes.some((f) => keyOf(f, type) === keyOf(v, type) || f.toLowerCase().includes(v.toLowerCase()));
 
+  // Half a name may already be sealed ("George Quorewen"): the user is shown, and can protect or ignore, the words
+  // of their own text ("Feniq Quorewen"). The mixture is in no text, so protecting it changed nothing.
+  const asTyped = (v: string) => (fakes.some((f) => v.toLowerCase().includes(f.toLowerCase())) ? vault.restore(v).text : v);
+
   // Lock 1: every real value in the vault, matched separator-insensitively, must be gone
   let withoutFakes = sealed;
   for (const f of [...fakes].sort((a, b) => b.length - a.length)) withoutFakes = withoutFakes.split(f).join(' ');
@@ -66,7 +70,7 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
     insideFake(s) ||
     (overlapsFake(s) && (outsideFakes(s).replace(/[^\p{L}\p{N}]/gu, '').length < 3 || (s.type === 'PERSON' && onlyFormWords(s))));
   const rescans = [...detectRules(sealed, localeOptions(opts.policy)), ...detectPolicy(sealed, opts.policy)].filter((s) => !excused(s) && s.type !== 'DATE');
-  for (const s of rescans) hits.push({ value: s.value, type: s.type });
+  for (const s of rescans) hits.push({ value: asTyped(s.value), type: s.type });
   checks.push({
     name: 'Rules re-scan clean',
     passed: rescans.length === 0,
@@ -77,22 +81,23 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   // A name-shaped hit that touches one of our fakes ("Herr Emma", "Manager Sarah", "Walker's") is the
   // fake plus a title or cue word: it is only kept when what sticks out is itself a known name.
   const ignored = new Set((opts.ignored ?? []).map((i) => i.toLowerCase()));
+  const isIgnored = (v: string) => ignored.has(v.toLowerCase()) || ignored.has(asTyped(v).toLowerCase());
   for (const s of [...detectNames(sealed), ...suggestNamePairs(sealed)].filter((s) => !insideFake(s))) {
-    if (isFake(s.value, 'PERSON') || ignored.has(s.value.toLowerCase())) continue;
+    if (isFake(s.value, 'PERSON') || isIgnored(s.value)) continue;
     if (overlapsFake(s) && !(outsideFakes(s).match(/\p{L}[\p{L}'’-]*/gu) ?? []).some((w) => lookupFirstName(w) || lookupLastName(w))) continue;
-    suggestions.push({ text: s.value, type: 'PERSON', by: 'rule' });
+    suggestions.push({ text: asTyped(s.value), type: 'PERSON', by: 'rule' });
   }
 
   // Second opinion from Gemini Nano, on device
   if (opts.second) {
     // already given in the background, on the same text: only what is still readable in the sealed text counts
-    const left = opts.second.filter((s) => withoutFakes.includes(s.value) && !isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase()));
-    for (const s of left) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
+    const left = opts.second.filter((s) => withoutFakes.includes(s.value) && !isFake(s.value, s.type) && !isIgnored(s.value));
+    for (const s of left) suggestions.push({ text: asTyped(s.value), type: s.type, by: 'nano' });
     checks.push({ name: 'Nano second opinion', passed: true, detail: left.length ? 'Suggestions below' : 'Nothing suspicious' });
   } else if (opts.useNano) {
     const nano = await detectNano(sealed, { ignore: fakes, timeoutMs: 8000, budgetMs: 15_000 });
     if (nano) {
-      for (const s of nano.spans) if (!isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase())) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
+      for (const s of nano.spans) if (!isFake(s.value, s.type) && !isIgnored(s.value)) suggestions.push({ text: asTyped(s.value), type: s.type, by: 'nano' });
       if (nano.complete) checks.push({ name: 'Nano second opinion', passed: true, detail: nano.spans.length ? 'Suggestions below' : 'Nothing suspicious' });
     }
   }

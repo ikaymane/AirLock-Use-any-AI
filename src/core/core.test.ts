@@ -127,6 +127,30 @@ describe('answer check', () => {
   });
 });
 
+const span2 = (text: string, value: string) => ({ start: text.indexOf(value), end: text.indexOf(value) + value.length, type: 'PERSON' as const, value, source: 'nano' as const, confidence: 0.75 });
+
+describe('a half-sealed name the gate stops on', () => {
+  it('is shown as the user typed it, so protecting it (or ignoring it) works', async () => {
+    const v = new Vault();
+    const raw = 'Present: Feniq Dalmar. Manager: Feniq Quorewen.';
+    v.seal(raw, [span2(raw, 'Feniq Dalmar')]);
+    const { sealed } = v.seal(raw, [span2(raw, 'Feniq Dalmar'), { ...span2(raw, 'Feniq'), start: raw.lastIndexOf('Feniq'), end: raw.lastIndexOf('Feniq') + 5 }]);
+    expect(sealed).not.toContain('Feniq');
+    expect(sealed).toContain('Quorewen');
+    const g = await runGate(sealed, v, { useNano: false, policy: null });
+    const shown = [...(g.hits ?? []).map((h) => h.value), ...g.suggestions.map((x) => x.text)];
+    expect(shown).toContain('Feniq Quorewen');
+    // protecting what is shown solves it
+    const again = v.seal(raw, [span2(raw, 'Feniq Dalmar'), span2(raw, 'Feniq Quorewen')]).sealed;
+    expect(again).not.toContain('Quorewen');
+    const after = await runGate(again, v, { useNano: false, policy: null });
+    expect([...(after.hits ?? []), ...after.suggestions]).toEqual([]);
+    // and ignoring it is remembered
+    const ignored = await runGate(sealed, v, { useNano: false, policy: null, ignored: ['Feniq Quorewen'] });
+    expect(ignored.suggestions).toEqual([]);
+  });
+});
+
 describe('pipeline', () => {
   it('cloud only ever sees sealed text', async () => {
     const seen: string[] = [];
@@ -149,16 +173,19 @@ describe('pipeline', () => {
 });
 
 describe('invariant I1: only models.ts creates models', () => {
-  it('no other file calls getGenerativeModel', () => {
+  it('no other file calls getGenerativeModel, and no file at all calls the Prompt API directly', () => {
     const offenders: string[] = [];
+    const PROMPT_API = /LanguageModel\b(?![^\n]*availability)[^\n]*\.create\b|\bLM\b[^\n]*\.create\b|\.prompt(?:Streaming)?\(|\.clone\(\{ ?signal|ai\.languageModel/;
+    for (const bad of ['LanguageModel.create({})', '(globalThis as any).LanguageModel?.create()', 'session.prompt(x)', 's.promptStreaming(x)', 'lm().LM.create()']) expect(PROMPT_API.test(bad), bad).toBe(true);
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {
         const p = join(dir, f);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('models.ts') && !p.endsWith('.test.ts')) {
+        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('.test.ts')) {
           const src = readFileSync(p, 'utf8');
-          // Firebase models, or Chrome Prompt API sessions (on-device prompting lives in models.ts too)
-          if (src.includes('getGenerativeModel') || /LanguageModel\)?\??\.create\b|\.prompt(?:Streaming)?\(/.test(src)) offenders.push(p);
+          // Firebase models only in models.ts; Chrome's Prompt API directly nowhere, models.ts included: Gemini
+          // Nano is always reached through Firebase AI Logic (availability.ts only asks whether it is there)
+          if ((src.includes('getGenerativeModel') && !p.endsWith('models.ts')) || PROMPT_API.test(src)) offenders.push(p);
         }
       }
     };
