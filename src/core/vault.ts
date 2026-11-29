@@ -5,6 +5,7 @@ import type { EntityType, Span } from '../types';
 import { FIRST_NAMES, LAST_NAMES, lookupFirstName, lookupLastName, escapeRe, type Culture, type Gender } from './detect/names';
 import { normalizeString } from './detect/normalize';
 import { termPattern } from './detect/policy';
+import { luhn } from './detect/rules';
 
 export interface Entry {
   real: string;
@@ -171,7 +172,12 @@ export class Vault {
     if (keyOf(fake, type) === realKey) fake = forceDifferent(DIGITISH.includes(type) || ID_LIKE.includes(type) ? normalizeString(real) : real);
     // two real values sharing one fake would restore to the wrong one: a small pool ran out, so make it unique
     for (let n = 2; this.fakes.has(fake.toLowerCase()) || this.collidesWithReal(fake.toLowerCase()); n++) {
-      fake = type === 'ORG' || type === 'POLICY' ? `${pick(FICTIONAL_ORGS)} ${pick(ORG_TAILS)}${n > 40 ? ' ' + n : ''}` : `${fake.replace(/ \d+$/, '')} ${n}`;
+      if (DIGITISH.includes(type) || ID_LIKE.includes(type)) {
+        // a number stays a number ("4111 1111 1111 2" was not a card): its last digits change
+        fake = fake.replace(/\d(?=(?:\D*\d){0,5}\D*$)/g, () => String(rnd(10)));
+        if (type === 'CARD' && luhn(fake)) fake = fake.replace(/\d$/, (d) => String((Number(d) + 1) % 10)); // never a card that could exist
+      } else
+        fake = type === 'ORG' || type === 'POLICY' ? `${pick(FICTIONAL_ORGS)} ${pick(ORG_TAILS)}${n > 40 ? ' ' + n : ''}` : `${fake.replace(/ \d+$/, '')} ${n}`;
       if (n > 200) break;
     }
     const entry = { real, fake, type };

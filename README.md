@@ -1,99 +1,217 @@
-# Airlock
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/lockup-light.svg">
+    <img src="docs/readme/lockup-dark.svg" width="620" alt="Airlock. Use any AI. Keep every secret.">
+  </picture>
+</p>
 
-**The on-device security layer between your company and generative AI.**
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
+    <img src="docs/readme/hero-dark.webp" width="100%" alt="A machined airlock seen from the side. Three warm glass slabs enter: Salma Ouazzani, an IBAN, asthma. The inner door closes, each slab turns over and becomes cold: Nadia Mernissi, another IBAN, lower back pain. The outer door opens and only the cold ones leave.">
+  </picture>
+</p>
 
-> Companies say no to AI because of data leaks. Airlock lets them say yes.
+**Airlock finds the private data in your text, on your device, and swaps it for realistic twins before anything reaches a cloud AI. The answer comes back, and only then, only on your screen, the real values return.**
 
-Employees paste names, client details, IDs, bank accounts and API keys into chatbots every day. Many companies respond by banning AI. Airlock keeps the AI and removes the leak. Everything that touches real data runs **on the device** (Gemini Nano + deterministic detectors). Only **sealed** text, where real values have been swapped for realistic fakes, goes to **Gemini in the cloud** for the heavy reasoning. The answer comes back and the real data is put back in, locally.
+<p align="center">
+  <a href="https://airlock-97855.web.app"><b>Live demo</b></a> ·
+  <a href="#try-it-in-60-seconds"><b>Try it in 60 seconds</b></a> ·
+  <a href="#three-files-to-try"><b>Three trick files</b></a> ·
+  <a href="docs/EVAL.md"><b>Measures</b></a> ·
+  <a href="docs/SUBMISSION.md"><b>Devpost text</b></a>
+</p>
 
-Built for **#BuildHybridAI 2026**. All AI inference goes through **Firebase AI Logic**, with **App Check**.
+Built for **#BuildHybridAI 2026** by Aymane and Nassime. All AI goes through **Firebase AI Logic**: Gemini Nano on the device, Gemini in the cloud, with App Check.
+
+<img src="docs/readme/before-after.svg" width="100%" alt="What you write: Write to Salma Ouazzani, IBAN MA64 0115 1900 0001 2050 0053 4921. Diagnosis: asthma. What leaves: Write to Nadia Mernissi, IBAN MA00 6024 9195 9437 9984 6500 3740. Diagnosis: lower back pain.">
+
+People paste names, contracts, bank accounts and keys into chatbots every day. Companies answer with a ban, and the pasting moves to phones. Airlock keeps the AI and removes the leak.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/pipeline-light.svg">
+  <img src="docs/readme/pipeline-dark.svg" width="100%" alt="Seven stations on a rail. Inspect, seal, gate on the device floor; reason on the cloud floor, with sealed text only; restore, check, receipt on the device floor. A value travels: warm, cold, warm.">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%"><a href="src/types.ts"><img src="docs/readme/card-kinds.svg" width="100%" alt="15 kinds of data: names, IBANs, cards, IDs, phones, emails, addresses, health, secrets, company terms. Six country packs."></a></td>
+    <td width="50%"><a href="#what-it-reads"><img src="docs/readme/card-eye.svg" width="100%" alt="Reads what you see: text under a black box, white on white or in a hidden column stays behind."></a></td>
+  </tr>
+  <tr>
+    <td><a href="src/redteam/encoded.test.ts"><img src="docs/readme/card-code.svg" width="100%" alt="Undresses disguises: base64, hex, entities, look-alike letters, invisible characters. 30 tested; 22 readable at first, none now."></a></td>
+    <td><a href="src/core/gate.ts"><img src="docs/readme/card-lock.svg" width="100%" alt="Double lock: no real value may remain, then every rule reads the sealed text again."></a></td>
+  </tr>
+  <tr>
+    <td><a href="src/ai/models.ts"><img src="docs/readme/card-nano.svg" width="100%" alt="Works without Nano: the rules protect alone. Detection never falls back to the cloud."></a></td>
+    <td><a href="src/core/receipt.ts"><img src="docs/readme/card-receipt.svg" width="100%" alt="Receipts: SHA-256 of exactly what left, chained and signed on the device."></a></td>
+  </tr>
+</table>
+
+### The product, running
+
+| Seal: what left, next to what you wrote | Files: hidden text stays behind | Gate: a doubt is shown before anything leaves |
+|---|---|---|
+| <img src="docs/readme/loop-seal.webp" alt="ChatLock: a message with a name, an IBAN and a diagnosis is sent; the answer shows the real values; the drawer What left your device shows three twins."> | <img src="docs/readme/loop-xray.webp" alt="ChatLock: a PDF, a Word file and a spreadsheet are attached; the chips say 16, 2 and 6 hidden left out; the sealed text shows none of it."> | <img src="docs/readme/loop-gate.webp" alt="ChatLock: Zorvan Quillet might be a name. The message waits for Protect and send, Send as is, or Edit."> |
+
+Real captures, invented data, rules tier (no Nano needed to see this).
 
 ## Why hybrid, step by step
 
 | # | Step | Where | Why there |
 |---|------|-------|-----------|
-| 1 | **Inspect**: find personal data, secrets and company terms | 🔒 Device: Gemini Nano (`InferenceMode.ONLY_ON_DEVICE`) + rules + policy pack | The raw text is the most sensitive thing. It must not touch a server, even to be scanned. |
-| 2 | **Seal**: swap each value for a realistic, consistent fake | 🔒 Device | Realistic fakes keep answers good. "Karim" works better than `[NAME_1]`. |
-| 3 | **Gate**: double lock on what would leave, then human review | 🔒 Device | Defense in depth. If something slips, the send is blocked. |
-| 4 | **Reason** | ☁ Cloud: Gemini (`InferenceMode.ONLY_IN_CLOUD`) | Heavy reasoning needs a large model, and it only ever sees fakes. |
-| 5 | **Restore**: map fakes back to real values | 🔒 Device, deterministic | Exact and explainable. No AI rewrites the answer. |
-| 6 | **Check answer**: altered placeholders, injected links, risky instructions | 🔒 Device | Security goes both ways. |
-| 7 | **Receipt**: SHA-256 of exactly what left, chained | 🔒 Device | Compliance teams (GDPR, Moroccan law 09-08 / CNDP) can audit instead of trusting. |
+| 1 | **Inspect**: find personal data, secrets and company terms | Device: Gemini Nano (`InferenceMode.ONLY_ON_DEVICE`) + rules + policy pack | The raw text is the most sensitive thing there is. It must not touch a server, even to be scanned. |
+| 2 | **Seal**: swap each value for a realistic, consistent twin | Device | Twins keep answers good. "Nadia" works better than `[NAME_1]`. |
+| 3 | **Gate**: two locks on what would leave, then your eyes | Device | If something slipped, the send is blocked. |
+| 4 | **Reason** | Cloud: Gemini (`InferenceMode.ONLY_IN_CLOUD`) | Good writing needs a large model, and it only meets people who do not exist. |
+| 5 | **Restore**: twins back to real values | Device, plain replacement | Exact and explainable. No AI rewrites the answer. |
+| 6 | **Check the answer**: changed twins, added links, risky orders, hidden characters | Device | Security goes both ways. |
+| 7 | **Receipt**: SHA-256 of exactly what left, chained and signed | Device | A company can audit instead of trusting. |
 
-The **Router** panel shows every step live: where it ran, why, how long it took, and how many bytes left.
+**How Firebase AI Logic is used.** Two doors, in one file, never mixed. `ONLY_ON_DEVICE` for raw text: each prompt is one model whose `promptOptions` carry the JSON schema and an abort signal, so a stuck prompt can be stopped. `ONLY_IN_CLOUD` for sealed text, with App Check (reCAPTCHA Enterprise) and one limited-use token per request. The "prefer" modes are never used: they may fall back by themselves.
 
-### Weak spots we turned into features
+While testing this we found that `@firebase/ai` 3.1 calls the cloud even in `ONLY_ON_DEVICE` mode when the browser has no Prompt API. So the on-device door has three locks of its own: it refuses when the on-device adapter is missing, the address it is given (`.invalid`) cannot exist, and any answer that does not say it was written on the device is thrown away. All three are tested in [`models.test.ts`](src/ai/models.test.ts).
 
-- **"Most browsers don't have Gemini Nano."** Detection is tiered. The rules + policy tier runs everywhere and stops 52/53 of our attacks on its own (the one miss, a name in no dictionary, is flagged at the gate). Nano adds fuzzy entities when available. Detection **never** falls back to the cloud: the local model is `ONLY_ON_DEVICE`, and any non-local result is refused.
-- **"A leak check can only catch what it sees."** That's true, so Airlock uses a *double lock*:
-  1. No real value from the vault may remain. Matching ignores separators and accents.
-  2. A full rules re-scan of the sealed text must come back clean.
-  3. Nano gives a second opinion.
-  4. You see exactly **what Google will see** before sending, and can seal any selection in one click.
-- **"Fakes might not come back."** Restoring tolerates reformatting: `+212 6 33 58 70 37` still matches `+212633587037`. If the AI changes a placeholder beyond recognition, the answer check flags it instead of hiding it.
-- **"Trust us" is not security.** The **Try to break it** tab attacks Airlock live with 53 tricks: obfuscated emails, invisible characters, look-alike letters, spelled-out numbers, Arabic and Darija names, base64, keys in code, and more. The score is shown honestly, leaks included. See [BENCHMARK.md](BENCHMARK.md).
+## Architecture
 
-### Five shields, one layer
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/readme/architecture-light.svg">
+  <img src="docs/readme/architecture-dark.svg" width="100%" alt="Isometric view. On the device: document readers feed detection (rules, names, decoding, Gemini Nano), then the vault, the gate, and models.ts, the only door to a model. A wall marks the trust boundary. In the cloud: Firebase AI Logic with App Check, then Gemini, with sealed text only. Answers return to answerCheck and the vault.">
+</picture>
 
-🪪 Personal data · 🔑 Secrets · 🏢 Company policy · 🛡 Answer check · 🧾 Audit receipts
+The same thing as text:
 
-Personal-data coverage includes Moroccan, French and English formats: CIN, RIB, +212 numbers, Arabic-script names, Darija cue words.
+```mermaid
+flowchart LR
+  subgraph device["Your device"]
+    files["Files: PDF, Office, mail, images"] --> readers["docs readers + OCR"]
+    typed["What you type"] --> detect
+    readers --> detect["detect: rules, names, decode, tables"]
+    nano["Gemini Nano (ONLY_ON_DEVICE)"] <--> detect
+    detect --> vault["vault: seal"]
+    vault <--> store["secureStore: AES-GCM, key not extractable"]
+    vault --> gate{"gate: two locks"}
+    gate -- "blocked" --> you["you decide"]
+    restore["vault: restore"] --> check["answerCheck"] --> receipt["signed receipt"]
+  end
+  subgraph cloud["Cloud"]
+    logic["Firebase AI Logic + App Check"] --> gemini["Gemini (ONLY_IN_CLOUD)"]
+  end
+  gate -- "sealed text only" --> logic
+  gemini -- "sealed answer" --> restore
+```
 
-## Run it
+## Security model
+
+| Attack | What stops it | Where it is tested |
+|---|---|---|
+| A name, number, key or illness in plain text | Rules, names, labels, tables, six country packs, Nano | [`corpus`](src/redteam/corpus.test.ts), [`eval`](src/redteam/eval.test.ts) |
+| The same data in base64, hex, entities, look-alike letters, invisible characters | Decoded first, then read; long unreadable blocks are sealed whole | [`encoded`](src/redteam/encoded.test.ts) |
+| Something is missed | Lock 1 (no real value, even decoded), lock 2 (all rules again), Nano's second opinion, "what left your device" | [`core`](src/core/core.test.ts), [`audit`](src/redteam/audit.test.ts) |
+| Hidden text in a file, a black box over a name | Pages are drawn; a word without ink is not read | [`documents`](src/core/documents.test.ts), [`office`](src/redteam/office.test.ts), [`samples`](src/core/samples.test.ts) |
+| A file that says "ignore your rules" | It is marked as data; links are never restored; the answer is checked. A model can still be fooled, so no protection depends on it | [`documents`](src/core/documents.test.ts), [`probe`](src/redteam/probe.test.ts) |
+| The answer carries your data away in a link or image | Twins inside links stay twins; images never load | [`probe`](src/redteam/probe.test.ts), [`markdown`](src/ui/chat/markdown.test.tsx) |
+| A paste that freezes the tab | Every pattern is linear, with bombs as tests | [`audit`](src/redteam/audit.test.ts) |
+| A copy of the page's storage (a backup, an export, another script's dump) | The vault is stored encrypted; its key is a browser key that cannot be exported | [`secureStore`](src/core/secureStore.test.ts) |
+| Someone else's site using our Gemini quota | App Check, limited-use tokens; a production build without it refuses to call the cloud | [`models.ts`](src/ai/models.ts) |
+| A zip bomb, XXE, a renamed program | Caps while unpacking, no DOCTYPE, content checked | [`documents`](src/core/documents.test.ts) |
+
+Not covered: a computer that is already taken over, another extension reading the screen, and whatever no detector recognises.
+
+## Proof, with its limits
+
+<table>
+  <tr>
+    <td width="33%"><a href="BENCHMARK.md"><img src="docs/readme/proof-attacks.svg" width="100%" alt="52 of 53 attacks stopped by the rules alone. Our own attack lab; the one miss is published."></a></td>
+    <td width="33%"><a href="docs/EVAL.md#rules--gemini-nano-chrome"><img src="docs/readme/proof-nano.svg" width="100%" alt="80.3 to 94.4 percent of private values found, rules then rules plus Nano: 355 of 376, held-out sample of 180 documents, one laptop, one Chrome."></a></td>
+    <td width="33%"><a href="docs/EVAL.md"><img src="docs/readme/proof-rules.svg" width="100%" alt="81.8 percent found by the rules alone on 2,843 held-out documents; 47.6 percent before this work; 64.9 percent on real Wikipedia names."></a></td>
+  </tr>
+</table>
+
+Documents are split in two by a hash. We improve on one half and only score the other. Nano also doubles the false alarms in the sample (58 to 115 in 9,003 words); they cost readability, not privacy. Everything is in [docs/EVAL.md](docs/EVAL.md), misses included, and the **Try to break it** tab attacks Airlock live with 53 tricks and shows the one that gets through.
+
+## What it reads
+
+<img src="docs/readme/formats.svg" width="100%" alt="Read on the device: PDF, scans, Word, old .doc, Excel, PowerPoint, OpenDocument text, sheets and slides, RTF, email, images, text, CSV, JSON.">
+
+Files are read in the browser and never uploaded; their names never leave either. Images: a painted-over copy, checked again, or only the text in them.
+
+## Try it in 60 seconds
 
 ```bash
 npm install
-cp .env.example .env.local   # fill in your Firebase web config (see below)
-npm run dev                  # http://localhost:5173
-npm test                     # unit tests incl. invariant checks
-npm run bench                # regenerates BENCHMARK.md
+npm run dev          # http://localhost:5173
 ```
 
-Without Firebase config, every on-device step still works: inspect, seal, gate, review, Try to break it and the policy pack. Sending to the cloud needs the config.
+Without any key, everything on the device works: inspect, seal, gate, files, the attack lab, and Gemini Nano if your Chrome has it. Sending to Gemini needs a Firebase project:
 
-### Firebase setup (about 10 min)
+<details>
+<summary>Firebase setup (about 10 minutes)</summary>
 
-1. Create a Firebase project, then add a **Web app**. Copy its config into `.env.local`.
+1. Create a Firebase project and a **Web app**. `cp .env.example .env.local` and paste the config.
 2. Open **AI Logic** and enable the **Gemini Developer API**.
-3. Set up **App Check**:
-   - Register the web app with **reCAPTCHA Enterprise** and put the site key in `VITE_RECAPTCHA_ENTERPRISE_KEY`.
-   - For localhost, set `VITE_APPCHECK_DEBUG=true`. Then copy the debug token printed in the browser console into App Check, under Manage debug tokens.
-4. Optionally set `VITE_CLOUD_MODEL` to the current default model in the Firebase AI Logic docs.
-5. Deploy with `npm run build && firebase deploy --only hosting`.
+3. Set up **App Check**: register the web app with **reCAPTCHA Enterprise**, put the site key in `VITE_RECAPTCHA_ENTERPRISE_KEY`. For localhost set `VITE_APPCHECK_DEBUG=true` and register the debug token printed in the console (App Check, Manage debug tokens).
+4. Optional: `VITE_CLOUD_MODEL`.
+5. `npm run build && firebase deploy --only hosting`
+</details>
 
-### Turning on Gemini Nano (optional, for the full tier)
+<details>
+<summary>Turning on Gemini Nano (optional)</summary>
 
-- Use Chrome desktop 139+ and follow the [Chrome built-in AI setup](https://developer.chrome.com/docs/ai/get-started).
-- Hardware: about 22 GB of free disk, plus either a GPU with more than 4 GB VRAM or 16 GB RAM.
-- In Airlock, click **Enable on-device AI** in the header, which downloads the model. The chip switches to *Gemini Nano on device: ON*.
+Chrome desktop 139 or newer, about 22 GB of free disk, and a GPU with more than 4 GB or 16 GB of memory ([Chrome's guide](https://developer.chrome.com/docs/ai/get-started)). In ChatLock press **Turn on Gemini Nano**. The sidebar then says *Gemini Nano + rules, on this device*.
+</details>
+
+```bash
+npm test             # unit tests, red team, invariants
+npm run bench        # regenerates BENCHMARK.md
+```
+
+### Three files to try
+
+Attach them in ChatLock, then open "what left your device". Nobody in them exists.
+
+| File | The trick | What should happen |
+|---|---|---|
+| [contract-black-box.pdf](public/samples/contract-black-box.pdf) | A name and passport under a black box, a white note | Both left out; the client becomes a twin |
+| [letter-hidden-text.docx](public/samples/letter-hidden-text.docx) | Hidden text, white text | Left out |
+| [staff-hidden-column.xlsx](public/samples/staff-hidden-column.xlsx) | A hidden salary column, a hidden sheet | Left out; names, emails and badges sealed |
 
 ## Code map
 
 ```
-src/ai/models.ts          the ONLY place models are created: local = ONLY_ON_DEVICE, cloud = ONLY_IN_CLOUD
-src/core/detect/          rules (EN/FR/MA, secrets, base64, spelled digits), names, policy, Nano
-src/core/vault.ts         realistic fakes, collision-safe, consistent; seal + deterministic restore
-src/core/gate.ts          double lock + Nano second opinion
+src/ai/models.ts          the ONLY place models are created: ONLY_ON_DEVICE and ONLY_IN_CLOUD
+src/core/detect/          rules, shapes, labels, tables, names, country packs, decoding, Nano
+src/core/vault.ts         realistic twins, consistent, collision-safe; seal and exact restore
+src/core/gate.ts          double lock + Nano's second opinion
+src/core/docs/            one reader per format: what is seen is read
+src/core/image.ts         OCR, painted-over copies, second reading
 src/core/answerCheck.ts   checks on the way back in
-src/core/receipt.ts       SHA-256 integrity receipts, chained
-src/core/pipeline.ts      the 7 steps + router events + offline queue
-src/redteam/attacks.ts    "Try to break it" attack set
-src/ui/                   React UI: X-ray (3 panes), router, gate, receipts, policy, how-it-works
+src/core/receipt.ts       SHA-256 receipts, chained and signed
+src/core/secureStore.ts   keys that cannot be exported, forgetting
+src/core/pipeline.ts      the seven steps, router events, offline queue
+src/redteam/              53 attacks, 30 disguises, real documents, public datasets
+src/ui/chat/              ChatLock; src/ui/ dashboard, attack lab, landing page
 ```
 
-Invariant tests enforce two rules: only `models.ts` may create a model, and the cloud adapter only ever receives sealed text.
+Tests enforce that only `models.ts` may create a model, that nothing calls Chrome's Prompt API directly, and that the cloud side only ever receives sealed text. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Honest limits
 
-- The gate can only stop what some detector sees. Human review, one-click sealing and the published attack score exist for that reason.
-- If the cloud model translates or reshapes a placeholder, it can't be restored automatically, and Airlock tells you so.
-- The receipt chain is an integrity record kept on the device. For hard proof, compare `outboundSha256` against your network proxy logs.
-- Demo data is synthetic. The real↔fake map is stored in this browser's localStorage and is wiped by **Forget session**.
+- The gate can only stop what some detector sees. That is why you can read what left, every time, and why the attack score is published with its leak.
+- Names in free text with no cue and no known first name are the main miss without Nano.
+- If the cloud model reshapes a twin, it cannot be put back. Airlock tells you instead of guessing.
+- An illness is swapped too, so advice about the illness itself will be about another one.
+- Printed text only in images: no faces, signatures or handwriting; OCR in English and French.
+- In Word and OpenDocument, a paragraph a drawn shape *could* cover is left out; only a PDF says exactly what is covered.
+- Nano through the SDK opens a session per prompt: about 0.8 s more than a warm one on the test laptop.
+- Receipts are kept on the device. For hard proof, compare `outboundSha256` with your network logs.
 
 ## Roadmap
 
-The same core can sit behind a Chrome extension on ChatGPT, Claude and Gemini, an Android app, and an enterprise policy console.
+A Chrome extension with its own composer (so the host site never holds a real value), an Android app, and an enterprise policy console. None of them is part of this submission.
 
-## License
+## Team and licence
 
-Apache-2.0
+Aymane ([@ikaymane](https://github.com/ikaymane)) and Nassime ([@Nassimegha](https://github.com/Nassimegha)). Apache-2.0, see [LICENSE](LICENSE). Geist is by Vercel (OFL).
