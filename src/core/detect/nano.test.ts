@@ -34,3 +34,34 @@ describe('placing Gemini Nano items in the text', () => {
     expect(performance.now() - t).toBeLessThan(1500);
   });
 });
+
+describe('Gemini Nano items that protect no one are dropped', () => {
+  const vals = (text: string, item: string, type: string) => nanoSpans(text, [{ type, text: item }]).map((s) => `${s.type}:${s.value}`);
+
+  it('placeholders', () => {
+    for (const p of ['[Redacted]', 'N/A', 'XXXX', '____', '<unknown>']) expect(vals(`Name: ${p} .`, p, 'PERSON')).toEqual([]);
+    expect(vals('Name: [Ana Ruiz]', '[Ana Ruiz]', 'PERSON')).toEqual(['PERSON:[Ana Ruiz]']);
+  });
+  it('a number is never an organisation: small ones and years are dropped, longer ones are IDs', () => {
+    expect(vals('Quantity 100', '100', 'OTHER')).toEqual([]);
+    expect(vals('in 1998', '1998', 'ORG')).toEqual([]);
+    expect(vals('badge 48213', '48213', 'OTHER')).toEqual(['ID:48213']);
+    expect(vals('code 4821', '4821', 'SECRET')).toEqual(['SECRET:4821']);
+  });
+  it('form words and lone function words, except a surname after a title', () => {
+    expect(vals('Policy Summary for', 'Policy Summary', 'ORG')).toEqual([]);
+    expect(vals('Le , il est', 'Le', 'PERSON')).toEqual([]);
+    expect(vals('Call Mr. Le today', 'Le', 'PERSON')).toEqual(['PERSON:Le']);
+    expect(vals('tell aymane', 'aymane', 'PERSON')).toEqual(['PERSON:aymane']);
+    expect(vals('from Summary Holdings', 'Summary Holdings', 'ORG')).toEqual(['ORG:Summary Holdings']);
+  });
+  it('a link keeps its scheme, so it is still a link once sealed', () => {
+    expect(vals('see http://intranet.acme.example:8080/x', 'http://intranet.acme.example', 'OTHER')).toEqual(['ORG:intranet.acme.example']);
+  });
+  it('hostile items stay fast', () => {
+    const t = performance.now();
+    for (const x of ['x'.repeat(50_000), '['.repeat(50_000), ' '.repeat(50_000) + 'a', 'a+'.repeat(25_000), '1'.repeat(50_000), 'the '.repeat(12_000)])
+      nanoSpans(`${x} tail`, [{ type: 'OTHER', text: x }, { type: 'PERSON', text: x }]);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+});

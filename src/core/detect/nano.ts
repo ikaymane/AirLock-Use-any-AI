@@ -3,6 +3,7 @@
 // still downloading, we return [] and the rules tier carries on. Never the cloud.
 import type { EntityType, Span } from '../../types';
 import { localGenerate } from '../../ai/models';
+import { isStopWord } from './names';
 
 const SCHEMA = {
   type: 'object',
@@ -51,6 +52,39 @@ export async function askNano(chunk: string, opts: { ignore?: string[]; timeoutM
   return parseEntities(await localGenerate(PROMPT(chunk, opts.ignore ?? []), SCHEMA, opts.timeoutMs ?? 8000)).entities ?? [];
 }
 
+/** The type to seal with, or null for an item that says nothing about anyone. */
+function typeOf(type: string, t: string): EntityType | null {
+  // a type outside the schema (Nano does not always follow it) is treated as an organisation
+  const known = (NANO_TYPES.includes(type) ? type : 'ORG') as EntityType;
+  if (known !== 'ORG' || /\p{L}/u.test(t)) return known;
+  // an "organisation" without a letter is a number: a quantity or a year says nothing, a longer one is an ID
+  const digits = t.replace(/\P{Nd}/gu, '');
+  return digits.length < 4 || /^(?:19|20)\d\d$/.test(digits) ? null : 'ID';
+}
+
+const PLACEHOLDER_WORDS = new Set(
+  'redacted|masked|hidden|removed|anonymized|anonymised|anonymous|withheld|unknown|n/a|none|null|undefined|caviardé|masqué|anonyme|anonymisé|inconnu|inconnue|supprimé'.split('|'),
+);
+
+/** "[Redacted]", "N/A", "XXXX", "____": already hidden, there is nothing to protect. */
+function isPlaceholder(t: string): boolean {
+  if (t.length > 40) return false;
+  const bare = t.replace(/[[\](){}<>"'*_.:]/g, '').trim().toLowerCase();
+  return !bare || /^(?:x{2,}|[\s\-–—•#█]+)$/.test(bare) || PLACEHOLDER_WORDS.has(bare);
+}
+
+const FUNCTION_WORDS = new Set(
+  'the a an he she it we you they i me him her us them his its our your their this that le la les un une il elle on nous vous ils elles ce cet cette ces lui leur je tu moi toi'.split(' '),
+);
+const TITLE_BEFORE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|M|Mme|Mlle|Me|Monsieur|Madame|Sir|Si|Sidi|Lalla)\.?\s$/iu;
+
+/** Only articles, pronouns and form words ("Le", "Policy Summary"): not a name of anyone. */
+function onlyGenericWords(t: string): boolean {
+  if (t.length > 60 || /\p{N}/u.test(t)) return false;
+  const words = t.match(/\p{L}[\p{L}'’-]*/gu) ?? [];
+  return words.length > 0 && words.every((w) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w));
+}
+
 /** Nano's list -> spans in the chunk. */
 export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?: string[]; offset?: number } = {}): Span[] {
   const off = opts.offset ?? 0;
@@ -58,9 +92,19 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
   for (const e of entities) {
     const t = String(e?.text ?? '').trim();
     if (t.length < 2 || opts.ignore?.some((i) => i.toLowerCase() === t.toLowerCase())) continue;
-    // a type outside the schema (Nano does not always follow it) is treated as an organisation
-    const type = (NANO_TYPES.includes(e.type) ? e.type : 'ORG') as EntityType;
-    for (const pos of findAll(chunk, t)) out.push({ start: off + pos, end: off + pos + t.length, type, value: chunk.slice(pos, pos + t.length), source: 'nano', confidence: 0.75 });
+    const type = typeOf(e.type, t);
+    if (!type || isPlaceholder(t)) continue;
+    // "http://host": only the host is swapped, so what leaves is still a link (and restore treats it as one)
+    const skip = type === 'ORG' ? (/^[a-z][a-z0-9+.-]{0,15}:\/\//i.exec(t)?.[0].length ?? 0) : 0;
+    if (t.length - skip < 2) continue;
+    const generic = (type === 'PERSON' || type === 'ORG') && onlyGenericWords(t);
+    for (const pos of findAll(chunk, t)) {
+      // "Le", "He" and "An" are surnames too: after a title they are kept
+      if (generic && !TITLE_BEFORE.test(chunk.slice(Math.max(0, pos - 14), pos))) continue;
+      const a = pos + skip;
+      const b = pos + t.length;
+      out.push({ start: off + a, end: off + b, type, value: chunk.slice(a, b), source: 'nano', confidence: 0.75 });
+    }
   }
   return out;
 }
