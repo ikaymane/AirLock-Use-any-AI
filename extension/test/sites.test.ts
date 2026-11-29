@@ -55,15 +55,47 @@ describe('site adapters', () => {
     });
   });
 
-  it('Gemini in French: send and stop found by their language-free jslog ids (seen live)', () => {
-    const g = ADAPTERS[2];
-    document.body.innerHTML =
-      '<rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>' +
-      '<button jslog="173899;track:generic_click" aria-label="Envoyer un message">s</button>';
-    expect(findFirst<HTMLElement>(document, g.send)?.getAttribute('aria-label')).toBe('Envoyer un message');
-    expect(findFirst(document, g.streaming)).toBeNull();
-    document.body.insertAdjacentHTML('beforeend', '<button jslog="188689;track:generic_click" aria-label="Interrompre la réponse">x</button>');
-    expect(findFirst(document, g.streaming)).not.toBeNull();
+  describe('Claude, newer answer layout (live, Nov 2026)', () => {
+    const a = ADAPTERS.find((x) => x.id === 'claude')!;
+    const load = () => (document.body.innerHTML = readFileSync(join(import.meta.dirname, 'fixtures', 'claude-2026.html'), 'utf8'));
+    it('reads every block in page order, the draft card fields included, and nothing else', () => {
+      load();
+      const replies = findAll<Element>(document, a.replies);
+      expect(replies).toHaveLength(1);
+      // the textarea's text is its value: a real page sets it from script, not from markup
+      (document.querySelector('textarea') as HTMLTextAreaElement).value = 'Hi Lamia Tazi,\nyour refund to FR00 7307 2549 8185 8716 2133 281 is done.';
+      expect((new SiteDriver(document, a) as any).answerText(replies[0])).toBe(
+        'Subject: Refund confirmed\n\nHi Lamia Tazi,\nyour refund to FR00 7307 2549 8185 8716 2133 281 is done.\n\nI\'ve drafted the reply above.\n\nWrite to lamia.tazi@example.com if needed.',
+      );
+      expect(findFirst(document, a.streaming)).toBeNull();
+    });
+    it('an answer still being written is streaming', () => {
+      load();
+      document.querySelector('#a1')!.setAttribute('data-is-streaming', 'true');
+      expect(findFirst(document, a.streaming)).not.toBeNull();
+    });
+  });
+
+  // the labels below are what each site shows in other UI languages: the selectors must not need them
+  const LABELS = ['Envoyer un message', 'إرسال رسالة', 'メッセージを送信', 'Nachricht senden'];
+  for (const label of LABELS)
+    it(`Gemini, UI label "${label}": send and stop are found by language-free ids`, () => {
+      const g = ADAPTERS[2];
+      document.body.innerHTML = `<rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea><button jslog="173899;track:generic_click" aria-label="${label}">s</button>`;
+      expect(findFirst<HTMLElement>(document, g.send)?.getAttribute('aria-label')).toBe(label);
+      expect(findFirst(document, g.streaming)).toBeNull();
+      document.body.insertAdjacentHTML('beforeend', `<button jslog="188689;track:generic_click" aria-label="${label} (stop)">x</button>`);
+      expect(findFirst(document, g.streaming)).not.toBeNull();
+    });
+  for (const label of LABELS)
+    it(`Claude, UI label "${label}": send is found by its test id`, () => {
+      const c = ADAPTERS[1];
+      document.body.innerHTML = `<div contenteditable="true" data-testid="chat-input"></div><button data-testid="chat-input-send" aria-label="${label}">s</button>`;
+      expect(findFirst<HTMLElement>(document, c.send)?.getAttribute('aria-label')).toBe(label);
+    });
+
+  it('no adapter selector depends on a non-English UI label', () => {
+    for (const a of ADAPTERS) for (const s of [...a.textbox, ...a.send, ...a.replies, ...(a.replyBody ?? []), ...a.streaming]) expect(s, `${a.id}: ${s}`).toMatch(/^[\x20-\x7e]*$/);
   });
 
   it('conversation ids come from the path, validated', () => {

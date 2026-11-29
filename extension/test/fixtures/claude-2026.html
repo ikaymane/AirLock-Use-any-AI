@@ -1,0 +1,34 @@
+<!-- Claude answer layout seen live (signed in, 29 Nov 2026), trimmed: status rows, an email draft
+     card (subject in an input, body in a textarea, a hidden mirror div), then a prose block, then a
+     second prose block after a tool row. Synthetic text. -->
+<div data-testid="transcript-list">
+  <div data-cds="AssistantMessage" data-testid="assistant-message" data-is-streaming="false" id="a1">
+    <h3 class="sr-only">Claude responded: I've drafted the reply above.</h3>
+    <div class="flex">
+      <div data-cds="TurnStatus" data-state="done"><span>Choosing the reply language</span><button>v</button></div>
+      <div class="ps-[var(--msg-block-inset,0.5rem)]">
+        <div data-cds="Tabs">
+          <div><label>Subject:</label><input class="cds-input" data-copy-as-text="true" value="Refund confirmed" /></div>
+          <div class="grid">
+            <div class="cds-text-entry-floored invisible">Hi Lamia Tazi, your refund is done.</div>
+            <div role="tabpanel"><textarea class="cds-input" data-copy-as-text="true">Hi Lamia Tazi,
+your refund to FR00 7307 2549 8185 8716 2133 281 is done.</textarea></div>
+          </div>
+        </div>
+        <div><button>Copy</button><button>Send via Gmail</button></div>
+      </div>
+      <div class="contents" data-transcript-engine-root="">
+        <div class="prose"><div class="_blocks standard-markdown"><p>I've drafted the reply above.</p></div></div>
+      </div>
+      <div data-cds="TurnStatus" data-state="done"><span>Shared</span><bdi>preview.png</bdi></div>
+      <div class="contents" data-transcript-engine-root="">
+        <div class="prose"><div class="_blocks standard-markdown"><p>Write to lamia.tazi@example.com if needed.</p></div></div>
+      </div>
+    </div>
+    <div data-testid="message-actions" role="toolbar"><button>Copy</button><time>1 minute ago</time></div>
+  </div>
+</div>
+<fieldset>
+  <div contenteditable="true" data-testid="chat-input" class="ProseMirror"><p></p></div>
+  <button data-testid="chat-input-send" type="button">s</button>
+</fieldset>

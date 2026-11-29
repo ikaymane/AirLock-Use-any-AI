@@ -14,7 +14,7 @@
     "build:ext": "node scripts/copy-ocr.mjs && tsc -p extension/tsconfig.json && vite build -c extension/vite.config.ts && vite build -c extension/vite.content.config.ts && node extension/scripts/check-dist.mjs",
     "test:ext": "vitest run extension",
     "e2e:ext": "node scripts/copy-ocr.mjs && node extension/e2e/run.mjs",
-    "live:ext": "node extension/e2e/live-check.mjs",
+    "live:ext": "npm run build:ext && node extension/e2e/chrome-live.mjs",
     "predev": "node scripts/copy-ocr.mjs",
     "prebuild": "node scripts/copy-ocr.mjs"
   },

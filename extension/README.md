@@ -87,27 +87,51 @@ made no network request. `-- --record` also saves a demo video in `extension/e2e
 ## Check it on the real sites
 
 ```bash
-npm run build:ext
-npm run live:ext -- chatgpt      # or claude, gemini
+npm run live:ext                          # all three sites, UI and messages in en, fr, ar, ja
+npm run live:ext -- chatgpt,gemini he,zh  # some sites, some languages
 ```
 
-Chromium opens with the extension. **You log in yourself.** Type the synthetic test sentence it prints
-in the Airlock panel and press Enter. The script reads every request body the page sends to the site
-and reports whether any planted value left. Never use real personal data for this. You can also open
-DevTools → Network on the site and read the request body: it holds only the fakes.
+`e2e/chrome-live.mjs` starts the real Google Chrome, as a person would (its own profile in
+`extension/e2e/.chrome-profile`, kept between runs, git-ignored), loads the built extension, and only
+remote-controls it over the DevTools protocol. Each language is a fresh Chrome in that UI language.
+**It never logs in:** on a site that needs an account (claude.ai) it waits up to 15 minutes for you to
+log in by hand in that window, once. Then, for each run, it types a synthetic message from
+`test/fixtures/messages.json` in the Airlock panel, presses Enter there, and checks:
+
+- the request that carried the message was found, and it holds the fakes only;
+- no request body at all holds a planted value. Bodies are decoded in every form the sites use
+  (JSON, form-encoded, base64 protobuf on Gemini, binary and compressed Connect-RPC on claude.ai,
+  WebSocket frames), so a value cannot hide in an encoding;
+- the site's page shows no planted value;
+- the answer is restored in the panel, and any fake left in it comes with a warning.
+
+A screenshot of each run goes to `extension/e2e/shots/`. `LIVE_DEBUG=<file>` also lists the site's
+requests and writes the decoded bodies to that file. Never use real personal data for this. You can
+also open DevTools → Network on the site and read the request body: it holds only the fakes.
+
+Recent Chrome ignores `--load-extension`; the script loads the extension with the DevTools call
+`Extensions.loadUnpacked` instead (Chrome started with `--enable-unsafe-extension-debugging`). If that
+ever fails, it says so at once: load `extension/dist` by hand once in that profile
+(`chrome://extensions`, Developer mode, Load unpacked).
 
 ## Honest limits
 
 - **A site can change its page.** The selectors are in one file per site (`src/sites/`). When a
   required part is missing, protection pauses and nothing is sent. Until then, the extension depends
-  on those selectors. **Checked live on all three sites, 29 Nov 2026.** ChatGPT and Gemini were
-  checked signed out, with `npm run live:ext -- <site> --auto`. Claude was checked signed in, with
-  `node extension/e2e/live-cdp.mjs claude`, a normal browser window the script only attaches to, because
-  claude.ai refuses automated browsers. On each site the request bodies held no planted value, the
-  answer was restored in our panel, and the site page showed no real value. Each first run found a
-  selector or timing gap (ChatGPT's newer answer DOM; Gemini's and Claude's send buttons in a French UI;
-  Claude restoring an old draft after our write). Each gap failed closed or sent nothing real, and each
-  is now fixed and covered by a test.
+  on those selectors, which use test ids and data attributes, never UI text, so they work in every UI
+  language. **Checked live in the real Google Chrome 158, 29 Nov 2026**, with `npm run live:ext`:
+  ChatGPT and Gemini signed out, in 14 languages and scripts (en, fr, es, de, ar, he, zh, ja, ko, ru,
+  hi, th, emoji, multi-line); Claude signed in, in en and ar (fr and ja also ran, before the checker
+  could decode claude.ai's binary bodies: their pages showed no real value). In every run the message request
+  held only fakes, no request body held a planted value, the site page showed no real value, and the
+  answer was restored in our panel. The live runs found gaps, each failing closed or sending nothing
+  real, each now fixed and covered by a test: ChatGPT's newer answer DOM; Gemini's and Claude's send
+  buttons in a French UI; Claude restoring an old draft after our write; Claude's answers now split
+  in several blocks, with an email-draft card whose text sits in form fields (only the first block
+  was read).
+- **A name the AI makes up from a fake** (a first name taken from a fake email address, when the
+  message gave no name) stays fake in the panel: Airlock restores what it sealed, not what the AI
+  derives from it.
 - **What was typed in the site's own box before Airlock was installed or turned on** may have been
   seen and saved by the site.
 - **The site's own buttons** (its attach button, its voice input, its "edit message") are not

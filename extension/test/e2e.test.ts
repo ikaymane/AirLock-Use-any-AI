@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// @vitest-environment-options {"url":"http://127.0.0.1/","settings":{"navigation":{"disableChildFrameNavigation":true},"disableJavaScriptFileLoading":true}}
+// @vitest-environment-options {"url":"http://127.0.0.1/","settings":{"disableJavaScriptFileLoading":true}}
 //
 // End to end on a local mock chat page (the ChatGPT DOM shape of e2e/mock-chat.html). The page's own
 // script records EVERYTHING it can read: its DOM (every mutation, text and attributes), its text
@@ -97,14 +97,18 @@ function pageScript() {
     md.className = 'markdown';
     a.append(md);
     conv.append(a);
+    // like the real site: a stop button while it streams, so a slow machine's pause is not the end
+    const stop = document.createElement('button');
+    stop.setAttribute('data-testid', 'stop-button');
+    document.getElementById('composer-form')!.append(stop);
     let i = 0;
     const tick = () => {
       if (i < full.length) {
         md.textContent = full.slice(0, (i += 5));
-        setTimeout(tick, 2);
-      }
+        setTimeout(tick, 10);
+      } else stop.remove();
     };
-    setTimeout(tick, 2);
+    setTimeout(tick, 10);
   });
   return { seen, sent };
 }
@@ -136,7 +140,8 @@ async function setup() {
     trusted: (e) => !(e as { hostile?: boolean }).hostile,
   };
   // the panel iframe cannot load in this DOM (no chrome-extension:// here): keep it as an empty frame
-  Object.defineProperty(HTMLIFrameElement.prototype, 'src', { configurable: true, get: () => '', set: () => {} });
+  const create = Document.prototype.createElement;
+  document.createElement = ((tag: string, o?: ElementCreationOptions) => (tag === 'iframe' ? create.call(document, 'div', o) : create.call(document, tag, o))) as typeof document.createElement;
   // the content script runs first (document_start), then the page's own script
   // (not awaited: at document_start the page's scripts run while our settings are still being read)
   const started = startAgent(window, mockAdapter, rt, FAST);

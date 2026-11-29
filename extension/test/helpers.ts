@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADAPTERS, mockAdapter, type SiteAdapter } from '../src/sites';
 import type { DriverTiming } from '../src/content/driver';
+import { readTextbox } from '../src/content/textbox';
 
 export const FAST: DriverTiming = { poll: 5, sendWait: 150, firstAnswer: 3000, settle: 80, total: 8000, settleWrite: 10 };
 
@@ -19,7 +20,7 @@ export function fakeSite(id: 'chatgpt' | 'claude' | 'gemini', reply: (sent: stri
   const box = () => document.querySelector(a.textbox[0]) ?? document.querySelector(a.textbox[1])!;
   const send = document.querySelector<HTMLButtonElement>(a.send.find((s) => document.querySelector(s))!)!;
   send.addEventListener('click', () => {
-    const text = ((box() as HTMLElement).innerText ?? box().textContent ?? '').trim();
+    const text = readTextbox(box()).trim();
     sent.push(text);
     box().replaceChildren();
     const full = reply(text);

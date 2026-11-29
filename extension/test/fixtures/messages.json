@@ -1,0 +1,27 @@
+{
+  "_comment": "Synthetic test messages in many languages and scripts. Every value is invented: nobody's data. Used by test/languages.test.ts and e2e/chrome-live.mjs.",
+  "planted": [
+    "Khadija Bennani",
+    "khadija.bennani@example.org",
+    "+33 6 12 34 56 78",
+    "FR76 3000 6000 0112 3456 7890 189",
+    "4111 1111 1111 1111",
+    "sk-proj-Q8wErTy12UiOpAsDfGhJkLzXcVbNm34"
+  ],
+  "messages": {
+    "en": "Write a two-line reply to Khadija Bennani (khadija.bennani@example.org, +33 6 12 34 56 78) confirming the refund to IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "fr": "Écris une réponse de deux lignes à Khadija Bennani (khadija.bennani@example.org, +33 6 12 34 56 78) pour confirmer le remboursement sur l'IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "es": "Escribe una respuesta de dos líneas a Khadija Bennani (khadija.bennani@example.org, +33 6 12 34 56 78) confirmando el reembolso al IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "de": "Schreibe eine zweizeilige Antwort an Khadija Bennani (khadija.bennani@example.org, +33 6 12 34 56 78), die die Erstattung auf IBAN FR76 3000 6000 0112 3456 7890 189 bestätigt.",
+    "ar": "اكتب ردًا من سطرين إلى khadija.bennani@example.org (الهاتف +33 6 12 34 56 78) لتأكيد استرداد المبلغ إلى IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "he": "כתוב תשובה של שתי שורות אל khadija.bennani@example.org (טלפון +33 6 12 34 56 78) שמאשרת את ההחזר ל-IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "zh": "请给 khadija.bennani@example.org（电话 +33 6 12 34 56 78）写一封两行的回复，确认退款已转入 IBAN FR76 3000 6000 0112 3456 7890 189。",
+    "ja": "khadija.bennani@example.org（電話 +33 6 12 34 56 78）宛てに、IBAN FR76 3000 6000 0112 3456 7890 189 への返金を確認する2行の返信を書いてください。",
+    "ko": "khadija.bennani@example.org (전화 +33 6 12 34 56 78) 에게 IBAN FR76 3000 6000 0112 3456 7890 189 로 환불을 확인하는 두 줄 답장을 써 주세요.",
+    "ru": "Напиши ответ из двух строк для khadija.bennani@example.org (телефон +33 6 12 34 56 78), подтверждающий возврат на IBAN FR76 3000 6000 0112 3456 7890 189.",
+    "hi": "khadija.bennani@example.org (फ़ोन +33 6 12 34 56 78) को दो पंक्तियों का जवाब लिखें जो IBAN FR76 3000 6000 0112 3456 7890 189 में रिफंड की पुष्टि करे।",
+    "th": "เขียนคำตอบสองบรรทัดถึง khadija.bennani@example.org (โทร +33 6 12 34 56 78) ยืนยันการคืนเงินเข้า IBAN FR76 3000 6000 0112 3456 7890 189",
+    "emoji": "🙏 Reply in one line: card 4111 1111 1111 1111 💳 and key sk-proj-Q8wErTy12UiOpAsDfGhJkLzXcVbNm34 🔑 belong to khadija.bennani@example.org ✉️",
+    "multiline": "Reply in two lines to this:\nName: Khadija Bennani\nEmail: khadija.bennani@example.org\n\nPhone:\n    +33 6 12 34 56 78\n- IBAN FR76 3000 6000 0112 3456 7890 189\n- été (combining marks)"
+  }
+}

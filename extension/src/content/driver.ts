@@ -18,6 +18,17 @@ export const TIMING: DriverTiming = { poll: 150, sendWait: 4000, firstAnswer: 60
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** One part of an answer as text. A form field (a draft card's subject or body) is read by its
+ *  value, with its label when it has one: innerText never shows what is in a field. */
+function partText(p: HTMLElement): string {
+  if (p instanceof HTMLTextAreaElement || p instanceof HTMLInputElement) {
+    const v = p.value.trim();
+    const label = p.previousElementSibling instanceof HTMLLabelElement ? p.previousElementSibling.textContent?.trim() : '';
+    return v && label ? `${label} ${v}` : v;
+  }
+  return (p.innerText ?? p.textContent ?? '').trim();
+}
+
 export class SiteDriver {
   /** True while we write into the site's box ourselves (the guards must not take it for the user). */
   writing = false;
@@ -46,9 +57,15 @@ export class SiteDriver {
   }
 
   private answerText(el: Element): string {
-    const body = this.site.replyBody ? findFirst<HTMLElement>(el, this.site.replyBody) : null;
-    const node = (body ?? el) as HTMLElement;
-    return (node.innerText ?? node.textContent ?? '').replace(/ /g, ' ').trim();
+    const found = this.site.replyBody ? findAll<HTMLElement>(el, this.site.replyBody) : [];
+    // nested matches count once (the outer one holds the inner one's text)
+    const parts = found.length ? found.filter((p) => !found.some((o) => o !== p && o.contains(p))) : [el as HTMLElement];
+    return parts
+      .map(partText)
+      .filter(Boolean)
+      .join('\n\n')
+      .replace(/\u00a0/g, ' ')
+      .trim();
   }
 
   private streaming(): boolean {

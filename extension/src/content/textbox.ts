@@ -1,9 +1,35 @@
 // Reading and replacing the site's own prompt box (textarea or contenteditable: ProseMirror,
 // Quill) in a way the site's framework notices. Only SEALED text is ever written here.
 
+const BLOCK = /^(P|DIV|LI|UL|OL|H[1-6]|PRE|BLOCKQUOTE|TR|TABLE|SECTION|ARTICLE)$/;
+
+/** Text of a rich editor, one line per paragraph / <br>, the same in every browser and layout
+ *  (innerText depends on CSS and drops line breaks in some editors: a fake would then touch the
+ *  next word and could not be found again). */
+export function editableText(el: Element): string {
+  let out = '';
+  const walk = (n: Node) => {
+    for (const c of Array.from(n.childNodes)) {
+      if (c.nodeType === 3) out += (c as Text).data;
+      else if (c.nodeType === 1) {
+        const tag = (c as Element).tagName;
+        if (tag === 'BR') out += '\n';
+        else {
+          const block = BLOCK.test(tag);
+          if (block && out && !out.endsWith('\n')) out += '\n';
+          walk(c);
+          if (block && !out.endsWith('\n')) out += '\n';
+        }
+      }
+    }
+  };
+  walk(el);
+  return out.replace(/\n$/, '');
+}
+
 export function readTextbox(el: Element): string {
   if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value;
-  return (el as HTMLElement).innerText ?? el.textContent ?? '';
+  return editableText(el);
 }
 
 function setNativeValue(el: HTMLTextAreaElement | HTMLInputElement, text: string): void {

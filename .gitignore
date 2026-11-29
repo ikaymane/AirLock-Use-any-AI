@@ -20,3 +20,4 @@ extension/e2e/video/
 extension/e2e/.live-profile/
 extension/e2e/live-*.png
 extension/e2e/.live-profile-cdp/
+extension/e2e/.chrome-profile/

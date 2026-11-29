@@ -16,7 +16,9 @@ export interface SiteAdapter {
   send: string[];
   /** Each assistant answer (one element per answer, in page order). */
   replies: string[];
-  /** Inside one answer, the part that holds its text (skips buttons). Optional. */
+  /** Inside one answer, the parts that hold its text (skips buttons, status rows). Every match of
+   *  the first selector that matches is read, in page order: an answer may be split in several
+   *  blocks, and a draft card's text may sit in an input or textarea. Optional. */
   replyBody?: string[];
   /** Present while the site is still writing an answer (its Stop button). */
   streaming: string[];

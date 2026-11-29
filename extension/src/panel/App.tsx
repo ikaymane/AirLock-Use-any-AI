@@ -268,7 +268,7 @@ export function App({ env }: { env: PanelEnv }) {
         {session &&
           turns.map((t) => (
             <article key={t.id} className="ap-turn">
-              <div className="ap-user">
+              <div className="ap-user" dir="auto">
                 <p>{t.text}</p>
                 {t.files.map((f) => (
                   <span key={f.name} className="ap-file">
@@ -301,7 +301,7 @@ export function App({ env }: { env: PanelEnv }) {
                 </p>
               )}
               {(t.status === 'streaming' || t.status === 'done' || t.status === 'stopped') && t.answerSealed !== undefined && (
-                <div className="ap-answer">
+                <div className="ap-answer" dir="auto">
                   <Markdown
                     source={t.status === 'streaming' ? t.answerSealed.slice(0, session.vault.streamCut(t.answerSealed)) : t.answerSealed}
                     restore={restore(session)}
@@ -323,7 +323,7 @@ export function App({ env }: { env: PanelEnv }) {
                   <summary>
                     What left your device{t.fakes?.length ? ` · ${t.fakes.length} protected` : ''}
                   </summary>
-                  <pre>{t.sealed}</pre>
+                  <pre dir="auto">{t.sealed}</pre>
                   {!!t.fakes?.length && (
                     <ul>
                       {t.fakes.map((f) => (
@@ -391,6 +391,7 @@ export function App({ env }: { env: PanelEnv }) {
           placeholder={`Message ${label}, protected`}
           aria-label={`Message ${label}, protected by Airlock`}
           rows={3}
+          dir="auto"
           spellCheck={false}
           autoFocus
         />
