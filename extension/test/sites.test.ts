@@ -55,6 +55,17 @@ describe('site adapters', () => {
     });
   });
 
+  it('Gemini in French: send and stop found by their language-free jslog ids (seen live)', () => {
+    const g = ADAPTERS[2];
+    document.body.innerHTML =
+      '<rich-textarea><div class="ql-editor" contenteditable="true"></div></rich-textarea>' +
+      '<button jslog="173899;track:generic_click" aria-label="Envoyer un message">s</button>';
+    expect(findFirst<HTMLElement>(document, g.send)?.getAttribute('aria-label')).toBe('Envoyer un message');
+    expect(findFirst(document, g.streaming)).toBeNull();
+    document.body.insertAdjacentHTML('beforeend', '<button jslog="188689;track:generic_click" aria-label="Interrompre la réponse">x</button>');
+    expect(findFirst(document, g.streaming)).not.toBeNull();
+  });
+
   it('conversation ids come from the path, validated', () => {
     const [gpt, claude, gemini] = ADAPTERS;
     expect(gpt.conversationId('/c/6745ab12-90cd-4e2f-8a11-0b1c2d3e4f50')).toBe('6745ab12-90cd-4e2f-8a11-0b1c2d3e4f50');
