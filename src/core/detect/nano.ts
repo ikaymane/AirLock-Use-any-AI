@@ -143,7 +143,13 @@ const GENERIC_NOUNS = new Set(
     'personne personnes gens équipe équipes membre membres cliente clientes utilisateur utilisateurs employé employée employés employées salarié salariée salariés collègue collègues responsable responsables directeur directrice patron ' +
     'médecin médecins infirmier infirmière élève élèves étudiant étudiante étudiants enfant enfants mère père frère sœur fils fille femme femmes mari ami amie amis famille familles homme hommes locataire locataires propriétaire ' +
     'acheteur vendeur fournisseur fournisseurs partenaire partenaires société sociétés entreprise entreprises banque banques bureau école écoles hôpital projet projets document fichier nom noms adresse téléphone numéro compte ' +
-    'tous toutes autre autres deux trois quelqu un une des du de').split(' '),
+    'tous toutes autre autres deux trois quelqu un une des du de ' +
+    'list table paragraph sentence summary answer reply letter message contract contracts invoice invoices clause clauses text version versions reminder line lines word words letters heading headings title titles ' +
+    'liste tableau paragraphe phrase résumé réponse lettre contrat contrats facture factures texte rappel ligne lignes mot mots titre titres accountant comptable senior junior unpaid impayé impayée one four five quatre cinq').split(' '),
+);
+/** How a follow-up begins: "Now", "Okay", "Ensuite". Only at the start of a sentence: "Next" is a shop too. */
+const OPENERS = new Set(
+  ('now then next again also okay ok good great fine perfect thanks please yes no not nothing just only same still first finally maintenant ensuite puis encore aussi merci oui non rien bien parfait seulement enfin voilà voici').split(' '),
 );
 /** "Dr Naima Berrada": the title stays readable, or the answer's "Dear Dr. <twin>" comes back as "Dear Dr. Dr Naima". */
 const TITLE_START = /^(?:Mrs?|Ms|Miss|Dr|Prof|Mme|Mlle|Monsieur|Madame|Herr|Frau)\b\.?\s{1,3}(?=\p{Lu})/u;
@@ -189,10 +195,13 @@ const PUBLIC_ACRONYMS = new Set(
     'USA US UK EU UE ONU UN OMS WHO OTAN NATO FAQ FYI ASAP RSVP OK MBA PHD ISO RGPD GDPR TOEFL IELTS SMS MMS GPS LED DIY BTC ETF NFT LLM GPT').split(' '),
 );
 
-/** Words of a plain sentence that could be a name: capitalised, not the first word, not a public acronym. */
-function namesIn(t: string): { at: number; word: string }[] {
+/** Asked for all the time ("in Arabic"), and the name of no client. */
+const LANGUAGES = new Set('Arabic English French Spanish German Italian Portuguese Dutch Chinese Japanese Korean Russian Turkish Hindi Darija Amazigh Tamazight Berber Latin Greek Hebrew Polish Swedish Ukrainian Python JavaScript TypeScript Excel Word PowerPoint Markdown'.split(' '));
+
+/** Words of a plain sentence that could be a name: capitalised, not its first word (unless cut from a longer one), not a public acronym. */
+function namesIn(t: string, middle = false): { at: number; word: string }[] {
   return [...t.matchAll(/(?<![\p{L}'’])\p{Lu}[\p{L}'’-]*/gu)]
-    .filter((m) => m.index! > 0 && !/[.!?]\s{1,3}$/.test(t.slice(Math.max(0, m.index! - 4), m.index!)) && !PUBLIC_ACRONYMS.has(m[0]) && m[0] !== 'I' && m[0].length > 1)
+    .filter((m) => (m.index! > 0 || middle) && !/[.!?]\s{1,3}$/.test(t.slice(Math.max(0, m.index! - 4), m.index!)) && !PUBLIC_ACRONYMS.has(m[0]) && !LANGUAGES.has(m[0]) && m[0] !== 'I' && m[0].length > 1)
     .map((m) => ({ at: m.index!, word: m[0] }));
 }
 
@@ -204,9 +213,16 @@ function namesIn(t: string): { at: number; word: string }[] {
  */
 function isPlainSentence(type: EntityType, nanoType: string, t: string): boolean {
   if ((type !== 'ORG' && type !== 'PERSON') || t.length > 400) return false;
-  if (!/^\p{Script=Latin}[\p{Script=Latin}\s'’,;.!?…-]*$/u.test(t)) return false;
+  // "under 80 words", never a longer number
+  if (!/^\p{Script=Latin}[\p{Script=Latin}\s'’,;:.!?…-]*$/u.test(t.replace(/(?<=\s)\p{Nd}{1,2}(?=\s\p{L})/gu, ''))) return false;
   const words = t.toLowerCase().match(/\p{L}+/gu) ?? [];
   return words.length >= (type === 'PERSON' ? 7 : nanoType === 'ORG' ? 5 : 3) && words.some((w) => GRAMMAR_WORDS.has(w));
+}
+
+/** Cut from the middle of the request ("same list in Arabic, with every name..."): long, with the small words of a sentence. */
+function isPartOfSentence(t: string): boolean {
+  const words = t.toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.length >= 7 && words.filter((w) => GRAMMAR_WORDS.has(w) || LINK_WORDS.has(w)).length >= 2;
 }
 
 /** Nano's list -> spans in the chunk. */
@@ -225,14 +241,17 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
     if (t.length - skip < 2) continue;
     const generic = (type === 'PERSON' || type === 'ORG') && onlyGenericWords(t);
     const sentence = isPlainSentence(type, e.type, t);
-    const keep = sentence ? namesIn(t) : [];
+    const part = sentence && isPartOfSentence(t);
+    const opener = (type === 'PERSON' || type === 'ORG') && OPENERS.has(t.replace(/[,.!:]$/, '').toLowerCase());
     for (const pos of findAll(chunk, t)) {
       if (MAYBE_AMOUNT.includes(type) && isAmount(chunk.slice(pos, pos + t.length), chunk.slice(Math.max(0, pos - 12), pos), chunk.slice(pos + t.length, pos + t.length + 12))) continue;
       // the list's word may differ in case from the text's: what counts is the text
       if ((type === 'PERSON' || type === 'ORG') && !generic && onlyGenericWords(chunk.slice(pos, pos + t.length))) continue;
-      if (sentence && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos))) {
+      const starts = (sentence || opener) && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos));
+      if (opener && (starts || chunk[pos] === chunk[pos].toLowerCase())) continue;
+      if (sentence && (starts || part)) {
         // the request itself: only the words in it that could be a name are protected
-        for (const k of keep) out.push({ start: off + pos + k.at, end: off + pos + k.at + k.word.length, type, value: chunk.slice(pos + k.at, pos + k.at + k.word.length), source: 'nano', confidence: 0.6 });
+        for (const k of namesIn(t, !starts)) out.push({ start: off + pos + k.at, end: off + pos + k.at + k.word.length, type, value: chunk.slice(pos + k.at, pos + k.at + k.word.length), source: 'nano', confidence: 0.6 });
         continue;
       }
       // "Le", "He" and "An" are surnames too: after a title they are kept

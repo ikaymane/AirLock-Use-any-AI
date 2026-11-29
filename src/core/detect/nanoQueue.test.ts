@@ -38,6 +38,11 @@ const file = (n: number, body: string) => `--- file-${n}.txt ---\n${body}\n--- e
 const A = 'The meeting is with Ulbett Quorewen.';
 const B = 'The report was written by Zorvan Pellik.';
 const first = (part: string) => asked.filter((a) => a.prompt.includes(part) && !a.prompt.includes('Ignore')).length;
+/** The second reading, begun in the background, is over (no fixed time: a busy machine is slower). */
+const secondDone = async () => {
+  await vi.waitFor(() => expect([asked.length, running]).toEqual([2, 0]), { timeout: 4000, interval: 10 });
+  await new Promise((r) => setTimeout(r, 10));
+};
 const about = (part: string) => asked.filter((a) => a.prompt.includes(part));
 
 beforeEach(async () => {
@@ -84,7 +89,7 @@ describe('second readings', () => {
   it('done in the background, they count when the message is sent', async () => {
     answer = (p) => ({ text: JSON.stringify({ entities: [{ type: 'PERSON', text: p.includes('Ignore') ? 'Pellik' : 'Zorvan' }] }), complete: true });
     await detectNano(`\n\n${file(1, B)}`, { background: true });
-    await new Promise((r) => setTimeout(r, 60));
+    await secondDone();
     const r = await detectNano(`Who wrote it?\n\n${file(1, B)}`);
     expect(r?.second?.map((s) => s.value)).toEqual(['Pellik']);
     expect(asked.filter((a) => a.prompt.includes(B))).toHaveLength(2); // both in the background
@@ -102,7 +107,7 @@ describe('second readings', () => {
   });
   it('a message typed and paused on is not asked twice again when sent', async () => {
     await detectNano(A, { background: true });
-    await new Promise((r) => setTimeout(r, 60));
+    await secondDone();
     const r = await detectNano(A);
     expect(r?.second).toEqual([]);
     expect(asked).toHaveLength(2);

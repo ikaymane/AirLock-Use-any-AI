@@ -551,10 +551,9 @@ export class Vault {
     for (const p of plan) ((left += answer.slice(pos, p.start) + ' '.repeat(p.end - p.start)), (pos = p.end));
     left += answer.slice(pos);
     for (const [s, e] of linkRanges(answer)) left = left.slice(0, s) + ' '.repeat(e - s) + left.slice(e);
-    for (const e of entries) {
-      const r = e.type === 'PERSON' ? rewritten(e.fake, left) : null;
-      if (r && !entries.some((x) => x.real.includes(r))) unrestored.push(r);
-    }
+    const again = entries.flatMap((e) => (e.type === 'PERSON' && rewritten(e.fake, left)) || []).filter((r) => !entries.some((x) => x.real.includes(r)));
+    // a whole name says it all: its surname is not a second warning
+    unrestored.push(...again.filter((r) => !again.some((x) => x !== r && x.includes(r))));
     return { text, restored, unrestored: [...new Set(unrestored)] };
   }
 }

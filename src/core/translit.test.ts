@@ -24,7 +24,30 @@ describe('a stand-in written in the other alphabet', () => {
     expect(rewritten('حمزة الفيلالي', 'Dear Mr Filali')).toBeNull(); // two consonants say too little
     expect(rewritten('محمد المنصوري', 'Dear Mr Mansouri')).toBe('Mansouri');
   });
+  it.each([
+    ['Guillaume Bonnet', 'غيوم بونيه'],
+    ['Isabella Jones', 'إيزابيلا جونز'],
+    ['Isabella Hall', 'إيزابيلا هول'],
+    ['Christopher Wright', 'كريستوفر رايت'],
+    ['Michael Davies', 'مايكل ديفيز'],
+    ['Richard Johnson', 'ريتشارد جونسون'],
+    ['Richard Durand', 'ريشار دوران'],
+    ['Vincent Chevalier', 'فنسنت شوفالييه'],
+    ['Nicolas Mercier', 'نيكولا ميرسييه'],
+    ['Abderrahim Bennani', 'عبد الرحيم بناني'],
+    ['Noureddine Tazi', 'نور الدين التازي'],
+  ])('%s is recognised as it sounds, %s', (fake, said) => expect(rewritten(fake, `السيد ${said} المحترم`)).toBeTruthy());
+  it('one warning for a whole name and its surname', () => {
+    const v = new Vault();
+    v.entries.set('a', { real: 'Naima Berrada', fake: 'Mourad Benslimane', type: 'PERSON' } as never);
+    v.entries.set('b', { real: 'Berrada', fake: 'Benslimane', type: 'PERSON' } as never);
+    expect(v.restore('مراد بنسليمان').unrestored).toEqual(['مراد بنسليمان']);
+    expect(v.restore('السيد بنسليمان').unrestored).toEqual(['بنسليمان']);
+  });
   it('ordinary words and other names are not', () => {
+    expect(rewritten('Ismail Bennis', 'إسماعيل بن محمد')).toBeNull();
+    expect(rewritten('Isabella Jones', 'إيزابيلا ملكة إسبانيا')).toBeNull();
+    expect(rewritten('Emma Hall', 'ما هل')).toBeNull();
     for (const t of ['Peace and greetings to all', 'Karim Tazi and Salma Idrissi', 'the hams are bread', 'Hamza called', 'Barrada']) expect([t, rewritten('حمزة برادة', t)]).toEqual([t, null]);
     expect(rewritten('Salma Fassi', 'سلام عليكم ورحمة الله')).toBeNull();
     expect(rewritten('Hamza Barrada', 'The client is Hamza Barrada.')).toBeNull(); // same alphabet: the restore deals with it

@@ -105,6 +105,15 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
 - **Tried and dropped.** Taking the emails, phones and accounts the rules seal out of the text Nano reads: on 180 tune
   documents, 7% less time, but 326 of 350 values against 332. Hiding known values from the second reading: Nano lists
   the marks instead.
+- **Requests sealed by mistake.** 48 short requests that hold nothing personal, in English and French (written for
+  this check, half to tune on): Nano made the app swap something in 7 of 24, now 1; on the other half 4 of 24, now 3.
+  On the 180 held-out documents, the same Nano answers before and after: 358 of 376 values (95.2%), 133 names and 152
+  false positives, all unchanged. This fourth run of Nano found a little more than the table above, and sealed more.
+- **A stand-in written in the other alphabet.** The flag compares sounds. Arabic spellings of the stand-in names from
+  Wikidata, half of the names to tune on, first names with surnames, on the other half: 77.4% of whole names
+  recognised, now 92.8% (1,308 of 1,409). On 1,000 Arabic WikiANN sentences with 200 stand-ins per culture, the extra
+  flags where nothing was rewritten are about 1 in 25,000 pairs (264 to 288 in 600,000).
+  A short name ("Léa Roux"), a translated one ("Guillaume" as وليم) and a first name alone can still pass without a flag.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total
   row and the direction, not the decimals. One machine, one Chrome version. The filters were improved between
   the two runs on tune documents, ordinary prompts and our own test files, never on held-out ones.
