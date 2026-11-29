@@ -7,9 +7,10 @@ export const claudeAdapter: SiteAdapter = {
   label: 'Claude',
   hosts: ['claude.ai'],
   textbox: ['div[contenteditable="true"][data-testid="chat-input"]', 'fieldset div.ProseMirror[contenteditable="true"]', 'fieldset div[contenteditable="true"]', 'div.ProseMirror[contenteditable="true"]'],
-  send: ['button[aria-label="Send message"]', 'button[aria-label="Send Message"]', 'fieldset button[type="submit"]'],
+  // test ids do not depend on the UI language (seen live, 29 Nov 2026: chat-input-send, "Envoyer le message")
+  send: ['button[data-testid="chat-input-send"]', 'button[aria-label="Send message"]', 'button[aria-label="Send Message"]', 'button[aria-label="Envoyer le message"]', 'fieldset button[type="submit"]'],
   replies: ['[data-is-streaming]', '.font-claude-response', '.font-claude-message'],
   replyBody: ['.font-claude-response', '.font-claude-message', '.standard-markdown', '.progressive-markdown'],
-  streaming: ['[data-is-streaming="true"]', 'button[aria-label="Stop response"]', 'button[aria-label="Stop Response"]'],
+  streaming: ['[data-is-streaming="true"]', 'button[data-testid="chat-input-stop"]', 'button[aria-label="Stop response"]', 'button[aria-label="Stop Response"]', 'button[aria-label="Arrêter la réponse"]'],
   conversationId: (p) => idAfter(p, 'chat'),
 };

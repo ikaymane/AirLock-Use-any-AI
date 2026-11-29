@@ -58,6 +58,21 @@ describe('SiteDriver', () => {
     expect(out[0]).toMatchObject({ t: 'failed' });
   });
 
+  it('the site restores an old draft right after our write: nothing is sent (seen live on claude.ai)', async () => {
+    const site = fakeSite('claude', () => 'x');
+    const box = site.box() as HTMLElement;
+    let restored = false;
+    box.addEventListener('input', () => {
+      if (restored) return;
+      restored = true;
+      setTimeout(() => (box.textContent = 'hello'), 2);
+    });
+    const { out, emit } = collect();
+    await new SiteDriver(document, site.adapter, { ...FAST, settleWrite: 20 }).send('m1', 'sealed text', emit);
+    expect(site.sent).toEqual([]);
+    expect(out[0]).toMatchObject({ t: 'failed', reason: expect.stringContaining('Nothing was sent') });
+  });
+
   it('disabled send button: waits, then fails closed', async () => {
     const site = fakeSite('chatgpt', () => 'x');
     (document.querySelector('[data-testid="send-button"]') as HTMLButtonElement).disabled = true;

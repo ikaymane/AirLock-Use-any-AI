@@ -100,10 +100,14 @@ DevTools → Network on the site and read the request body: it holds only the fa
 
 - **A site can change its page.** The selectors are in one file per site (`src/sites/`). When a
   required part is missing, protection pauses and nothing is sent. Until then, the extension depends
-  on those selectors. **Checked live on 29 Nov 2026** (signed out, with `npm run live:ext -- <site> --auto`):
-  ChatGPT and Gemini. On both, every request body held only fakes, the answer was restored in our
-  panel, and the site page showed no real value. **Claude was not checked live** (it needs an account):
-  only on a saved page shape.
+  on those selectors. **Checked live on all three sites, 29 Nov 2026.** ChatGPT and Gemini were
+  checked signed out, with `npm run live:ext -- <site> --auto`. Claude was checked signed in, with
+  `node extension/e2e/live-cdp.mjs claude`, a normal browser window the script only attaches to, because
+  claude.ai refuses automated browsers. On each site the request bodies held no planted value, the
+  answer was restored in our panel, and the site page showed no real value. Each first run found a
+  selector or timing gap (ChatGPT's newer answer DOM; Gemini's and Claude's send buttons in a French UI;
+  Claude restoring an old draft after our write). Each gap failed closed or sent nothing real, and each
+  is now fixed and covered by a test.
 - **What was typed in the site's own box before Airlock was installed or turned on** may have been
   seen and saved by the site.
 - **The site's own buttons** (its attach button, its voice input, its "edit message") are not

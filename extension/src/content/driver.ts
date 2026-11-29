@@ -11,8 +11,10 @@ export interface DriverTiming {
   firstAnswer: number;
   settle: number;
   total: number;
+  /** Wait after writing the sealed text, before checking it is still there. */
+  settleWrite: number;
 }
-export const TIMING: DriverTiming = { poll: 150, sendWait: 4000, firstAnswer: 60_000, settle: 1200, total: 300_000 };
+export const TIMING: DriverTiming = { poll: 150, sendWait: 4000, firstAnswer: 60_000, settle: 1200, total: 300_000, settleWrite: 500 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,8 +80,11 @@ export class SiteDriver {
       } finally {
         this.writing = false;
       }
-      // the box must hold exactly the sealed text, nothing else (no leftover the user typed)
-      if (!sameText(readTextbox(box), sealed)) {
+      // A site may restore a saved draft or re-render its editor right after our write (seen live on
+      // claude.ai: an old draft went out instead). Let it settle, then the box must still hold exactly
+      // the sealed text, nothing else.
+      await sleep(this.timing.settleWrite);
+      if (!sameText(readTextbox(box), sealed) || this.textbox() !== box) {
         this.clear(box);
         return emit({ t: 'failed', id, reason: `Could not write into ${this.site.label}'s box. Nothing was sent.` });
       }
