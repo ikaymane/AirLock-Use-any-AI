@@ -247,15 +247,42 @@ const CACHE_MAX = 400;
 const cache = new Map<string, ReturnType<typeof askNano>>();
 export const forgetNano = () => cache.clear();
 
-// Nano answers one prompt at a time: a file being read in the background gives way to a message being sent
-let waiting = 0;
+// Nano answers one prompt at a time. Prompts wait here, not inside Chrome, so their time limit starts when
+// their turn comes; a message being sent goes before files being read in the background, and interrupts them.
+let waiting = 0; // messages that want Nano now
+let busy = false;
+const queue: { go: () => void; background: boolean }[] = [];
+
+function turn(background: boolean): Promise<void> {
+  if (!busy) {
+    busy = true;
+    return Promise.resolve();
+  }
+  return new Promise((go) => {
+    const at = background ? -1 : queue.findIndex((q) => q.background);
+    if (at < 0) queue.push({ go, background });
+    else queue.splice(at, 0, { go, background });
+  });
+}
+
+function nextTurn() {
+  const n = queue.shift();
+  if (n) n.go();
+  else busy = false;
+}
+
 async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number; background?: boolean }): ReturnType<typeof askNano> {
-  if (o.background) return askNano(chunk, { ...o, giveWay: () => waiting > 0 });
-  waiting++;
+  const background = !!o.background;
+  if (!background) waiting++;
   try {
-    return await askNano(chunk, o);
+    await turn(background);
+    try {
+      return await askNano(chunk, background ? { ...o, giveWay: () => waiting > 0 } : o);
+    } finally {
+      nextTurn();
+    }
   } finally {
-    waiting--;
+    if (!background) waiting--;
   }
 }
 
@@ -281,7 +308,7 @@ const BUDGET_MS = 60_000; // all the prompts for one text (a long attached docum
 export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number; budgetMs?: number; background?: boolean } = {}): Promise<{ spans: Span[]; complete: boolean } | null> {
   const ignore = opts.ignore ?? [];
   const spans: Span[] = [];
-  if (Date.now() < pausedUntil) return null;
+  if (Date.now() < pausedUntil && !opts.background) return null;
   const until = Date.now() + (opts.budgetMs ?? BUDGET_MS);
   let answered = 0;
   let read = 0; // to the end
@@ -306,7 +333,7 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
       console.info('[airlock] Nano did not read a part, rules tier only there:', msg);
       if (!/timed out/i.test(msg)) {
         if (!answered) break; // not available at all: do not try the rest
-      } else if (++timeoutsInARow >= 2) {
+      } else if (!opts.background && ++timeoutsInARow >= 2) {
         pausedUntil = Date.now() + PAUSE_MS;
         timeoutsInARow = 0;
         console.info('[airlock] Gemini Nano is busy: rules tier only for the next minute');

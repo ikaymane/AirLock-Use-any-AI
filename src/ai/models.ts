@@ -138,6 +138,12 @@ export async function localGenerateStream(prompt: string, jsonSchema: object | n
   const timer = setTimeout(() => ac.abort(), timeoutMs);
   let session: LMSession | undefined;
   let text = '';
+  let stopped = false;
+  const halt = () => {
+    stopped = true;
+    ac.abort(); // frees Nano for the next prompt
+  };
+  const watch = setInterval(() => stop(text) && halt(), 250); // also before the first word
   const opts = { ...(jsonSchema ? { responseConstraint: jsonSchema } : {}), signal: ac.signal };
   const aborted = new Promise<never>((_, rej) => ac.signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }));
   aborted.catch(() => {});
@@ -152,16 +158,17 @@ export async function localGenerateStream(prompt: string, jsonSchema: object | n
       if (r.done) return { text, complete: true };
       text += r.value;
       if (stop(text)) {
-        ac.abort(); // frees Nano for the next prompt
+        halt();
         return { text, complete: false };
       }
     }
   } catch (e) {
     if (!ac.signal.aborted) throw e;
-    if (text) return { text, complete: false };
+    if (text || stopped) return { text, complete: false };
     throw new Error('Gemini Nano timed out');
   } finally {
     clearTimeout(timer);
+    clearInterval(watch);
     session?.destroy();
   }
 }
