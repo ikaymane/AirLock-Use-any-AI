@@ -55,7 +55,7 @@ def blank(props):
 
 def letter():
     d = docx.Document()
-    d.add_heading('Letter to a patient', 1)
+    d.add_heading('Appointment letter', 1)
     d.add_paragraph('Dear Naima Berrada,')
     d.add_paragraph('Your appointment is on 12 March at 10:30. Please bring your card AB123456 and call 06 12 45 78 90 if you cannot come.')
     p = d.add_paragraph('We look forward to seeing you. ')
