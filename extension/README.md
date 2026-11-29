@@ -100,8 +100,10 @@ DevTools → Network on the site and read the request body: it holds only the fa
 
 - **A site can change its page.** The selectors are in one file per site (`src/sites/`). When a
   required part is missing, protection pauses and nothing is sent. Until then, the extension depends
-  on those selectors. They were checked on saved page shapes and in a mock page, **not yet on every
-  live site**.
+  on those selectors. **Checked live on 29 Nov 2026** (signed out, with `npm run live:ext -- <site> --auto`):
+  ChatGPT and Gemini. On both, every request body held only fakes, the answer was restored in our
+  panel, and the site page showed no real value. **Claude was not checked live** (it needs an account):
+  only on a saved page shape.
 - **What was typed in the site's own box before Airlock was installed or turned on** may have been
   seen and saved by the site.
 - **The site's own buttons** (its attach button, its voice input, its "edit message") are not
