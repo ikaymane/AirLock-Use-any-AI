@@ -130,6 +130,8 @@ const GENERIC_NOUNS = new Set(
     'acheteur vendeur fournisseur fournisseurs partenaire partenaires société sociétés entreprise entreprises banque banques bureau école écoles hôpital projet projets document fichier nom noms adresse téléphone numéro compte ' +
     'tous toutes autre autres deux trois quelqu un une des du de').split(' '),
 );
+/** "Dr Naima Berrada": the title stays readable, or the answer's "Dear Dr. <twin>" comes back as "Dear Dr. Dr Naima". */
+const TITLE_START = /^(?:Mrs?|Ms|Miss|Dr|Prof|Mme|Mlle|Monsieur|Madame|Herr|Frau)\b\.?\s{1,3}(?=\p{Lu})/u;
 const TITLE_BEFORE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|M|Mme|Mlle|Me|Monsieur|Madame|Sir|Si|Sidi|Lalla)\.?\s$/iu;
 
 const LINK_WORDS = new Set('and or of in on for to with from by about at as et ou dans sur pour avec par chez au aux en'.split(' '));
@@ -184,7 +186,8 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
   const off = opts.offset ?? 0;
   const out: Span[] = [];
   for (const e of entities) {
-    const t = String(e?.text ?? '').trim();
+    const said = String(e?.text ?? '').trim();
+    const t = e?.type === 'PERSON' ? said.replace(TITLE_START, '') : said;
     if (t.length < 2 || opts.ignore?.some((i) => i.toLowerCase() === t.toLowerCase())) continue;
     const type = typeOf(e.type, t);
     if (!type || isPlaceholder(t)) continue;

@@ -71,6 +71,12 @@ describe('Gemini Nano items that protect no one are dropped', () => {
     expect(vals(named, named, 'PERSON')).toEqual(['PERSON:Zorvan']);
     expect(vals('for Maria de la Luz Ortega y Ruiz', 'Maria de la Luz Ortega y Ruiz', 'PERSON')).toEqual(['PERSON:Maria de la Luz Ortega y Ruiz']);
   });
+  it('a title is not part of the name', () => {
+    expect(vals('my doctor, Dr Naima Berrada.', 'Dr Naima Berrada', 'PERSON')).toEqual(['PERSON:Naima Berrada']);
+    expect(vals('Mme. Kaltoum called', 'Mme. Kaltoum', 'PERSON')).toEqual(['PERSON:Kaltoum']);
+    expect(vals('from Mrsha Dale', 'Mrsha Dale', 'PERSON')).toEqual(['PERSON:Mrsha Dale']);
+    expect(vals('Call Mr. Le today', 'Mr. Le', 'PERSON')).toEqual(['PERSON:Le']);
+  });
   it('roles and groups are not names, unless written like one', () => {
     for (const x of ['people', 'the people', 'all employees', 'mon équipe', 'le directeur']) expect(vals(`ask ${x} about it`, x, 'PERSON')).toEqual([]);
     for (const x of ['and the people with an email', 'List the two people of section 1']) expect(vals(`${x} now`, x, 'PERSON')).toEqual([]);
