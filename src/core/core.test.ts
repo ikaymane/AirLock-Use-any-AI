@@ -149,16 +149,19 @@ describe('pipeline', () => {
 });
 
 describe('invariant I1: only models.ts creates models', () => {
-  it('no other file calls getGenerativeModel', () => {
+  it('no other file calls getGenerativeModel, and no file at all calls the Prompt API directly', () => {
     const offenders: string[] = [];
+    const PROMPT_API = /LanguageModel\b(?![^\n]*availability)[^\n]*\.create\b|\bLM\b[^\n]*\.create\b|\.prompt(?:Streaming)?\(|\.clone\(\{ ?signal|ai\.languageModel/;
+    for (const bad of ['LanguageModel.create({})', '(globalThis as any).LanguageModel?.create()', 'session.prompt(x)', 's.promptStreaming(x)', 'lm().LM.create()']) expect(PROMPT_API.test(bad), bad).toBe(true);
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {
         const p = join(dir, f);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('models.ts') && !p.endsWith('.test.ts')) {
+        else if (/\.(ts|tsx)$/.test(f) && !p.endsWith('.test.ts')) {
           const src = readFileSync(p, 'utf8');
-          // Firebase models, or Chrome Prompt API sessions (on-device prompting lives in models.ts too)
-          if (src.includes('getGenerativeModel') || /LanguageModel\)?\??\.create\b|\.prompt(?:Streaming)?\(/.test(src)) offenders.push(p);
+          // Firebase models only in models.ts; Chrome's Prompt API directly nowhere, models.ts included: Gemini
+          // Nano is always reached through Firebase AI Logic (availability.ts only asks whether it is there)
+          if ((src.includes('getGenerativeModel') && !p.endsWith('models.ts')) || PROMPT_API.test(src)) offenders.push(p);
         }
       }
     };

@@ -38,9 +38,8 @@ ${chunk}
 const NANO_TYPES = ['PERSON', 'ORG', 'ADDRESS', 'NATIONAL_ID', 'EMAIL', 'PHONE', 'IBAN', 'SECRET'];
 const CHUNK = 2500; // characters: a part with many names must fit in one 8 s prompt
 
-// Circuit breaker: a timed-out prompt keeps running inside the browser (the SDK cannot cancel it), so
-// the next ones queue behind it. After two timeouts in a row Nano is skipped for a minute: each
-// message then gets the rules tier at once instead of waiting 8 s for nothing.
+// Circuit breaker: after two timeouts in a row (a busy machine, another page using Nano) Nano is skipped for a
+// minute: each message then gets the rules tier at once instead of waiting for nothing.
 let timeoutsInARow = 0;
 let pausedUntil = 0;
 const PAUSE_MS = 60_000;
