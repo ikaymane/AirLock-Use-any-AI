@@ -1,8 +1,8 @@
 # Airlock on independent PII datasets
 
 What this measures: does a value that the dataset's authors labelled as personal still appear in the
-text Airlock would send to the cloud? Rules tier only (no Gemini Nano), default policy (amounts stay
-readable). Numbers are aggregates; no dataset rows or values are reproduced here.
+text Airlock would send to the cloud? Rules tier only (no Gemini Nano) unless a section says otherwise,
+default policy (amounts stay readable). Numbers are aggregates; no dataset rows or values are reproduced here.
 
 ## Data
 
@@ -46,6 +46,35 @@ counts include documents that differ only inside a URL; the "after" counts do no
 documents still differ there, because restore never writes real values into a link, so a link the
 AI writes cannot leak them (exfiltration guard). That is by design and now counted apart.
 
+## Rules + Gemini Nano (Chrome)
+
+Nano runs only inside Chrome, about 2 to 5 seconds per document, so this is a **sample**, not the whole
+held-out half: 180 held-out documents spread evenly (100 wikineural, 20 of each other set), 376
+must-protect values, 9,003 words. Same scoring as above. Each document is sent to Nano once, with the
+app's own prompt, schema and 8 s limit (`scripts/nano-eval.js`); both columns use the same answers.
+
+| Dataset | Docs | Must-protect: rules → rules + Nano | Person names only | False positives: rules → + Nano |
+|---|---|---|---|---|
+| wikineural (real text) | 100 | 28/51 → **47/51** | 28/51 → 47/51 | 6 → 7 |
+| nemotron | 20 | 71/77 → **77/77** | 18/18 → 18/18 | 3 → 10 |
+| gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 3 |
+| ai4privacy | 20 | 73/101 → **78/101** | 7/18 → 10/18 | 14 → 35 |
+| gretel_finance | 20 | 58/71 → **61/71** | 33/41 → 35/41 | 33 → 48 |
+| **All** | **180** | **301 → 339 of 376 (80.1% → 90.2%)** | **94 → 122 of 140 (67.1% → 87.1%)** | **58 → 103 (6.4 → 11.4 /1k words)** |
+
+- **The trade-off.** Nano adds recall and false positives together: +10 points of recall for +5 false
+  positives per 1,000 words (of those Nano adds, about half are tagged as companies, a quarter as
+  national IDs). They cost readability, not privacy. Round-trip errors in the sample: 0.
+- **Nothing got worse.** No value protected by the rules alone was exposed by adding Nano.
+- **Filter.** Looking only at tune documents, Nano items that protect no one are now dropped
+  (placeholders, quantities and years tagged as companies, form words, matches inside other words),
+  and a link tagged as a company keeps its scheme. Held-out false positives 115 → 103 (wikineural
+  14 → 7), round-trip errors 1 → 0, recall unchanged (339/376).
+- **Nano is not always there.** 13 of 180 prompts (7%) ran past 8 s; those documents count above with
+  the rules tier only, as they do in the app.
+- **Small sample.** With 20 documents, one document moves a row by several points: read the total
+  row and the direction, not the decimals. One machine, one Chrome version.
+
 ## What changed
 
 1. **Exact round trip.** A value cut out of a word is widened to the whole word; edge punctuation
@@ -69,7 +98,7 @@ AI writes cannot leak them (exfiltration guard). That is by design and now count
 ## Honest limits
 
 - **Names in free text without a cue or a known first name** are the main miss (real Wikipedia names:
-  65%). Gemini Nano, when Chrome has it, is the tier meant to close this gap; it is not measured here.
+  65%). Gemini Nano, when Chrome has it, closes most of this gap (see its section); without it, it stays.
 - **gretel_finance "name" labels** include headings, placeholders and nouns, so part of its gap is
   label noise rather than a miss.
 - **Companies** (~20–53%) and **special categories** (~9%) are weak in the rules tier.
