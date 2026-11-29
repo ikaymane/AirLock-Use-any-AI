@@ -111,3 +111,13 @@ export function decodeTags(s: string): string {
 export function countInvisible(s: string): number {
   return (s.match(INVISIBLE_G) ?? []).length;
 }
+
+/**
+ * Characters nobody sees but the model reads: Unicode "tags" (ASCII smuggling), bidi overrides, zero-width
+ * and filler characters. They carry hidden instructions, never content. Joiners used by emoji and by Arabic,
+ * Persian or Indic scripts stay, one at a time.
+ */
+export const stripHidden = (s: string): string =>
+  s
+    .replace(/[\u{E0000}-\u{E01EF}\u00AD\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]/gu, '')
+    .replace(/([\u200C\u200D\uFE00-\uFE0F])[\u200C\u200D\uFE00-\uFE0F]+/g, '$1');

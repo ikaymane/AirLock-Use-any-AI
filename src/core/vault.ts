@@ -340,7 +340,8 @@ export class Vault {
         if (overlapping.some((c) => c.start < start || c.end > end)) continue;
         const e = this.findByReal(mm[0]);
         // names are only names when capitalised ("Said" the person vs "said" the verb)
-        if (!e || (e.type === 'PERSON' && /^[a-z]/.test(mm[0]))) continue;
+        // (a name first typed in lower case is sealed in lower case everywhere)
+        if (!e || (e.type === 'PERSON' && /^[a-z]/.test(mm[0]) && !/^[a-z]/.test(e.real))) continue;
         for (const c of overlapping) cuts.splice(cuts.indexOf(c), 1);
         cuts.push({ start, end, entry: e, m: mm[0] });
       }

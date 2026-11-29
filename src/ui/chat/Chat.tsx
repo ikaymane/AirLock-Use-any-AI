@@ -9,6 +9,7 @@ import { detectSync } from '../../core/detect';
 import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
 import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage } from '../../ai/models';
 import { nanoImageStatus, nanoStatus, type NanoStatus } from '../../ai/availability';
+import { detectNano, forgetNano } from '../../core/detect/nano';
 import { redactImage } from '../../core/image';
 import { imageProblem, isImage, outboundImages, withImageText, type ImageAttachment } from './images';
 import type { EntityType, Prepared } from '../../types';
@@ -224,6 +225,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     channel.current = ch;
     ch.onmessage = async (e: MessageEvent<{ type: string; id?: string }>) => {
       if (e.data.type === 'forget') {
+        forgetNano();
         for (const s of sessions.current.values()) s.dispose();
         sessions.current.clear();
         await store.reload();
@@ -303,8 +305,11 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         refused.push(`${r.name}: ${r.reason}`);
         continue;
       }
+      if (r.file.warn) refused.push(`${r.file.name}: ${r.file.warn}`);
       filesRef.current = [...filesRef.current, r.file];
       setFiles(filesRef.current);
+      // Nano starts reading it now, on this device, so sending does not have to wait for it
+      if (useNano) void detectNano(composePrompt('', [r.file]), { budgetMs: 240_000, background: true }).catch(() => {});
     }
     if (stop) (setStop(null), (pending.current = null));
     if (refused.length) showToast(refused[0] + (refused.length > 1 ? ` (+${refused.length - 1} more)` : ''));
@@ -501,6 +506,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
 
   const forgetAll = async () => {
     setConfirmForget(false);
+    forgetNano();
     abortRef.current?.abort();
     for (const t of deleting.current.values()) window.clearTimeout(t);
     deleting.current.clear();

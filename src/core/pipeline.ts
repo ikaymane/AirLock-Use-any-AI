@@ -47,6 +47,8 @@ export const IDLE_TTL_MS = 8 * 60 * 60 * 1000;
 /** Exactly what left: the sealed text, plus the hash of each image's bytes. */
 const outbound = (p: Prepared) => p.sealed + (p.images ?? []).map((i, k) => `\n[image-${k + 1}: ${i.mime}, sha256 ${i.sha256}]`).join('');
 
+const LONG_TEXT = 6000; // characters
+
 export class AirlockSession {
   vault = new Vault();
   history: Content[] = []; // sealed conversation only
@@ -93,7 +95,10 @@ export class AirlockSession {
     events.push({ step: 'seal', where: 'device', ms: performance.now() - t, reason: `${used.length} value(s) swapped for realistic fakes; real↔fake map stays in this browser` });
 
     t = performance.now();
-    const gate = await runGate(sealed, this.vault, { ...settings, ignored: this.ignored });
+    // Nano's second opinion (soft: suggestions) is for messages. A long document it has just read in full is
+    // not read again: both locks still run on all of it.
+    const readInFull = tier === 'rules+nano' && input.length > LONG_TEXT;
+    const gate = await runGate(sealed, this.vault, { ...settings, useNano: settings.useNano && !readInFull, ignored: this.ignored });
     // the image gate ran when each image was redacted (re-read of the painted copy): it joins this one
     if (images.length) {
       const left = images.flatMap((i) => i.leftover);

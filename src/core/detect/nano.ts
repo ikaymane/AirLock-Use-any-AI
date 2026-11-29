@@ -2,7 +2,7 @@
 // Raw text only ever goes to this on-device model. If Nano is missing, slow or
 // still downloading, we return [] and the rules tier carries on. Never the cloud.
 import type { EntityType, Span } from '../../types';
-import { localGenerate } from '../../ai/models';
+import { localGenerateStream } from '../../ai/models';
 import { isStopWord } from './names';
 
 const SCHEMA = {
@@ -36,7 +36,7 @@ ${chunk}
 """`;
 
 const NANO_TYPES = ['PERSON', 'ORG', 'ADDRESS', 'NATIONAL_ID', 'EMAIL', 'PHONE', 'IBAN', 'SECRET'];
-const CHUNK = 4000; // characters; Nano's context is ~9k tokens
+const CHUNK = 2500; // characters: a part with many names must fit in one 8 s prompt
 
 // Circuit breaker: a timed-out prompt keeps running inside the browser (the SDK cannot cancel it), so
 // the next ones queue behind it. After two timeouts in a row Nano is skipped for a minute: each
@@ -45,11 +45,41 @@ let timeoutsInARow = 0;
 let pausedUntil = 0;
 const PAUSE_MS = 60_000;
 
+/** Nano needs a few seconds to start, then writes ~115 characters a second: a part full of names needs time. */
+const timeFor = (chunk: string) => (chunk.length > 1200 ? 20_000 : 10_000);
+
 type NanoEntity = { type: string; text: string };
 
 /** One prompt on one chunk: what Nano lists, before it is placed in the text. */
-export async function askNano(chunk: string, opts: { ignore?: string[]; timeoutMs?: number } = {}): Promise<NanoEntity[]> {
-  return parseEntities(await localGenerate(PROMPT(chunk, opts.ignore ?? []), SCHEMA, opts.timeoutMs ?? 8000)).entities ?? [];
+export async function askNano(chunk: string, opts: { ignore?: string[]; timeoutMs?: number; giveWay?: () => boolean } = {}): Promise<{ entities: NanoEntity[]; complete: boolean }> {
+  const r = await localGenerateStream(PROMPT(chunk, opts.ignore ?? []), SCHEMA, opts.timeoutMs ?? timeFor(chunk), (soFar) => runaway(soFar) || !!opts.giveWay?.());
+  if (r.complete) return { entities: parseEntities(r.text).entities ?? [], complete: true };
+  // cut short: the items already written still count
+  return { entities: wholeItems(r.text), complete: false };
+}
+
+/** The complete items at the beginning of an unfinished answer. */
+export function wholeItems(raw: string): NanoEntity[] {
+  const out: NanoEntity[] = [];
+  for (const m of raw.matchAll(/\{\s{0,20}"type"\s{0,20}:\s{0,20}"([^"\\]{1,30})"\s{0,20},\s{0,20}"text"\s{0,20}:\s{0,20}("(?:[^"\\]|\\.){0,400}")\s{0,20}\}/g)) {
+    try {
+      out.push({ type: m[1], text: String(JSON.parse(m[2])) });
+    } catch {
+      // a broken escape: skip that item
+    }
+  }
+  return out;
+}
+
+/** Nano is going round in circles: the same item again and again, or nothing but blanks. */
+export function runaway(soFar: string): boolean {
+  if (/\s{80}$/.test(soFar.slice(-80))) return true;
+  const last = soFar.lastIndexOf('{"type"');
+  const item = last > 0 ? soFar.slice(last).trimEnd() : '';
+  if (!item.endsWith('}') || item.length < 20) return false;
+  let n = 0;
+  for (let i = soFar.indexOf(item); i !== -1 && n < 4; i = soFar.indexOf(item, i + item.length)) n++;
+  return n >= 4;
 }
 
 /** The type to seal with, or null for an item that says nothing about anyone. */
@@ -76,13 +106,25 @@ function isPlaceholder(t: string): boolean {
 const FUNCTION_WORDS = new Set(
   'the a an he she it we you they i me him her us them his its our your their this that le la les un une il elle on nous vous ils elles ce cet cette ces lui leur je tu moi toi'.split(' '),
 );
+/** Roles and groups: they name no one. Only in lower case (or at the start of a sentence): "Patron" is a surname too. */
+const GENERIC_NOUNS = new Set(
+  ('people person persons team teams member members client clients customer customers user users employee employees staff worker workers colleague colleagues manager managers director directors boss owner owners ' +
+    'patient patients doctor doctors nurse nurses teacher teachers student students child children parent parents mother father brother sister son daughter wife husband friend friends family families man men woman women ' +
+    'guest guests visitor visitors candidate candidates applicant applicants tenant tenants landlord buyer seller supplier suppliers vendor vendors partner partners company companies bank banks office offices department ' +
+    'departments school schools hospital hospitals government project projects document documents file files section sections name names email emails address addresses phone number numbers password passwords account accounts ' +
+    'everyone everybody someone somebody anyone anybody nobody all other others two three both ' +
+    'personne personnes gens équipe équipes membre membres cliente clientes utilisateur utilisateurs employé employée employés employées salarié salariée salariés collègue collègues responsable responsables directeur directrice patron ' +
+    'médecin médecins infirmier infirmière élève élèves étudiant étudiante étudiants enfant enfants mère père frère sœur fils fille femme femmes mari ami amie amis famille familles homme hommes locataire locataires propriétaire ' +
+    'acheteur vendeur fournisseur fournisseurs partenaire partenaires société sociétés entreprise entreprises banque banques bureau école écoles hôpital projet projets document fichier nom noms adresse téléphone numéro compte ' +
+    'tous toutes autre autres deux trois quelqu un une des du de').split(' '),
+);
 const TITLE_BEFORE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|M|Mme|Mlle|Me|Monsieur|Madame|Sir|Si|Sidi|Lalla)\.?\s$/iu;
 
 /** Only articles, pronouns and form words ("Le", "Policy Summary"): not a name of anyone. */
 function onlyGenericWords(t: string): boolean {
   if (t.length > 60 || /\p{N}/u.test(t)) return false;
   const words = t.match(/\p{L}[\p{L}'’-]*/gu) ?? [];
-  return words.length > 0 && words.every((w) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w));
+  return words.length > 0 && words.every((w) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w) || GRAMMAR_WORDS.has(w) || GENERIC_NOUNS.has(w));
 }
 
 const GRAMMAR_WORDS = new Set([
@@ -91,15 +133,28 @@ const GRAMMAR_WORDS = new Set([
 ]);
 const SENTENCE_START = /(?:^|[.!?:…\n])["'«“(\s]{0,3}$/u;
 
+/** Acronyms everybody uses: never the name of a client. */
+const PUBLIC_ACRONYMS = new Set(
+  ('TVA VAT HT TTC CDD CDI RH HR AI IA API SQL HTML CSS JS PHP XML JSON CSV PDF URL HTTP HTTPS TCP UDP IP DNS VPN USB CPU GPU RAM SSD OS PC TV SEO CRM ERP KPI ROI PIB GDP CEO CTO CFO PDG DG RTT SMIC URSSAF RSA APL CAF ' +
+    'USA US UK EU UE ONU UN OMS WHO OTAN NATO FAQ FYI ASAP RSVP OK MBA PHD ISO RGPD GDPR TOEFL IELTS SMS MMS GPS LED DIY BTC ETF NFT LLM GPT').split(' '),
+);
+
+/** Words of a plain sentence that could be a name: capitalised, not the first word, not a public acronym. */
+function namesIn(t: string): { at: number; word: string }[] {
+  return [...t.matchAll(/(?<![\p{L}'’])\p{Lu}[\p{L}'’-]*/gu)]
+    .filter((m) => m.index! > 0 && !/[.!?]\s{1,3}$/.test(t.slice(Math.max(0, m.index! - 4), m.index!)) && !PUBLIC_ACRONYMS.has(m[0]) && m[0] !== 'I' && m[0].length > 1)
+    .map((m) => ({ at: m.index!, word: m[0] }));
+}
+
 /**
  * Nano sometimes returns the request itself as "OTHER" ("Traduis ce texte en anglais"): sealed as a
  * company, the AI would receive a fake company instead of the question. Deliberately narrow: no digit,
- * no symbol, no capital after the first letter (so no name in it), Latin script, at least one grammar
- * word. Typed items (PERSON, SECRET, ADDRESS…) never reach this, an "ORG" only when it is long.
+ * no symbol, Latin script, at least one grammar word; its capitalised words (a possible name) are still
+ * protected, one by one. Typed items (PERSON, SECRET, ADDRESS…) never reach this, an "ORG" only when it is long.
  */
 function isPlainSentence(type: EntityType, nanoType: string, t: string): boolean {
   if (type !== 'ORG' || t.length > 400) return false;
-  if (!/^\p{Script=Latin}[\p{Script=Latin}\s'’,;.!?…-]*$/u.test(t) || /\p{Lu}/u.test(t.slice(1))) return false;
+  if (!/^\p{Script=Latin}[\p{Script=Latin}\s'’,;.!?…-]*$/u.test(t)) return false;
   const words = t.toLowerCase().match(/\p{L}+/gu) ?? [];
   return words.length >= (nanoType === 'ORG' ? 5 : 3) && words.some((w) => GRAMMAR_WORDS.has(w));
 }
@@ -118,8 +173,15 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
     if (t.length - skip < 2) continue;
     const generic = (type === 'PERSON' || type === 'ORG') && onlyGenericWords(t);
     const sentence = isPlainSentence(type, e.type, t);
+    const keep = sentence ? namesIn(t) : [];
     for (const pos of findAll(chunk, t)) {
-      if (sentence && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos))) continue;
+      // the list's word may differ in case from the text's: what counts is the text
+      if ((type === 'PERSON' || type === 'ORG') && !generic && onlyGenericWords(chunk.slice(pos, pos + t.length))) continue;
+      if (sentence && SENTENCE_START.test(chunk.slice(Math.max(0, pos - 4), pos))) {
+        // the request itself: only the words in it that could be a name are protected
+        for (const k of keep) out.push({ start: off + pos + k.at, end: off + pos + k.at + k.word.length, type, value: chunk.slice(pos + k.at, pos + k.at + k.word.length), source: 'nano', confidence: 0.6 });
+        continue;
+      }
       // "Le", "He" and "An" are surnames too: after a title they are kept
       if (generic && !TITLE_BEFORE.test(chunk.slice(Math.max(0, pos - 14), pos))) continue;
       const a = pos + skip;
@@ -130,21 +192,62 @@ export function nanoSpans(chunk: string, entities: NanoEntity[], opts: { ignore?
   return out;
 }
 
-/** Cut at a line end or a space, so a name is never split between two prompts. */
+/** A line this app writes around an attached file or image: not text to read, and the parts start after it. */
+const MARKER = /^--- (?:end of )?(?:file|image)-\d{1,2}(?:\.[a-z0-9]{1,10})?(?: \(read on this device(?: by Gemini Nano)?\))? ---$/gm;
+
+/** Cut at a line end or a space, so a name is never split between two prompts; files are cut on their own. */
 export function nanoChunks(text: string): { off: number; chunk: string }[] {
   const out: { off: number; chunk: string }[] = [];
-  for (let off = 0; off < text.length; ) {
-    let end = Math.min(text.length, off + CHUNK);
-    if (end < text.length) {
-      const line = text.lastIndexOf('\n', end);
-      const space = text.lastIndexOf(' ', end);
-      if (line > off + CHUNK / 2) end = line + 1;
-      else if (space > off + CHUNK / 2) end = space + 1;
+  const part = (from: number, to: number) => {
+    for (let off = from; off < to; ) {
+      let end = Math.min(to, off + CHUNK);
+      if (end < to) {
+        const line = text.lastIndexOf('\n', end);
+        const space = text.lastIndexOf(' ', end);
+        if (line > off + CHUNK / 2) end = line + 1;
+        else if (space > off + CHUNK / 2) end = space + 1;
+      }
+      if (text.slice(off, end).trim()) out.push({ off, chunk: text.slice(off, end) });
+      off = end;
     }
-    out.push({ off, chunk: text.slice(off, end) });
-    off = end;
+  };
+  let pos = 0;
+  for (const m of text.matchAll(MARKER)) {
+    part(pos, m.index!);
+    pos = m.index! + m[0].length;
   }
+  part(pos, text.length);
   return out;
+}
+
+// What Nano answered for a part of a text, in memory only: a file is read once, from the moment it is
+// attached, and not again when the message is sent or checked a second time.
+const CACHE_MAX = 400;
+const cache = new Map<string, ReturnType<typeof askNano>>();
+export const forgetNano = () => cache.clear();
+
+// Nano answers one prompt at a time: a file being read in the background gives way to a message being sent
+let waiting = 0;
+async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number; background?: boolean }): ReturnType<typeof askNano> {
+  if (o.background) return askNano(chunk, { ...o, giveWay: () => waiting > 0 });
+  waiting++;
+  try {
+    return await askNano(chunk, o);
+  } finally {
+    waiting--;
+  }
+}
+
+function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean }): ReturnType<typeof askNano> {
+  const key = chunk.trim();
+  const known = cache.get(key);
+  if (known) return known;
+  const p = askNow(chunk, o);
+  cache.set(key, p);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+  // a failed or unfinished answer is asked again next time
+  p.then((r) => r.complete || cache.delete(key), () => cache.delete(key));
+  return p;
 }
 
 const BUDGET_MS = 60_000; // all the prompts for one text (a long attached document)
@@ -154,25 +257,34 @@ const BUDGET_MS = 60_000; // all the prompts for one text (a long attached docum
  * prompt failed, or a long document ran out of time): what it did find still counts, but the caller
  * must not say the whole text had Nano's reading.
  */
-export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number } = {}): Promise<{ spans: Span[]; complete: boolean } | null> {
+export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number; budgetMs?: number; background?: boolean } = {}): Promise<{ spans: Span[]; complete: boolean } | null> {
   const ignore = opts.ignore ?? [];
   const spans: Span[] = [];
   if (Date.now() < pausedUntil) return null;
-  const until = Date.now() + BUDGET_MS;
-  let read = 0;
+  const until = Date.now() + (opts.budgetMs ?? BUDGET_MS);
+  let answered = 0;
+  let read = 0; // to the end
   const chunks = nanoChunks(text);
   for (const { off, chunk } of chunks) {
     if (Date.now() > until) break;
     try {
-      const found = await askNano(chunk, { ignore, timeoutMs: opts.timeoutMs });
-      for (const s of nanoSpans(chunk, found, { ignore, offset: off })) spans.push(s);
+      while (opts.background && waiting > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+      const ask = () => (ignore.length ? askNow(chunk, { ignore, timeoutMs: opts.timeoutMs }) : askOnce(chunk, opts));
+      let found = await ask();
+      if (!found.complete && !ignore.length && Date.now() < until) {
+        // once more: Nano rarely goes round in circles twice on the same text
+        const again = await ask().catch(() => found);
+        found = { entities: [...found.entities, ...again.entities], complete: again.complete };
+      }
+      for (const s of nanoSpans(chunk, found.entities, { ignore, offset: off })) spans.push(s);
       timeoutsInARow = 0;
-      read++;
+      answered++;
+      if (found.complete) read++;
     } catch (err) {
       const msg = (err as Error).message;
       console.info('[airlock] Nano did not read a part, rules tier only there:', msg);
       if (!/timed out/i.test(msg)) {
-        if (!read) break; // not available at all: do not try the rest
+        if (!answered) break; // not available at all: do not try the rest
       } else if (++timeoutsInARow >= 2) {
         pausedUntil = Date.now() + PAUSE_MS;
         timeoutsInARow = 0;
@@ -181,7 +293,7 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
       }
     }
   }
-  return read ? { spans, complete: read === chunks.length } : null;
+  return answered ? { spans, complete: read === chunks.length } : null;
 }
 
 /** Nano's JSON, even wrapped in a ```json fence or a sentence; anything unreadable throws (rules tier carries on). */

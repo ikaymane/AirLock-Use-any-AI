@@ -24,7 +24,7 @@ export async function docs(split, plan = PLAN) {
   }
   return out;
 }
-const key = (n, r) => `nano:${n}:${r.id}`;
+const key = (n, r) => `nano2:${n}:${r.id}`;
 export async function collect(split, plan) {
   const { askNano } = await import('/src/core/detect/nano.ts');
   const st = (window.__col = { split, done: false, n: 0, total: 0, fail: 0, ms: [], err: {} });
@@ -37,7 +37,7 @@ export async function collect(split, plan) {
     let res = null;
     try {
       res = [];
-      for (let o = 0; o < r.text.length; o += CHUNK) res.push(await askNano(r.text.slice(o, o + CHUNK)));
+      for (let o = 0; o < r.text.length; o += CHUNK) { const a = await askNano(r.text.slice(o, o + CHUNK)); res.push(a.entities); if (!a.complete) st.cut = (st.cut ?? 0) + 1; }
     } catch (e) { res = null; st.fail++; st.err[e.message.slice(0, 50)] = (st.err[e.message.slice(0, 50)] ?? 0) + 1; }
     const ms = Math.round(performance.now() - t);
     st.ms.push(ms);

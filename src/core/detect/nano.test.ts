@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nanoSpans, parseEntities } from './nano';
+import { nanoSpans, parseEntities, runaway, wholeItems } from './nano';
 
 describe('Gemini Nano output', () => {
   it('reads JSON even inside a code fence or a sentence', () => {
@@ -58,6 +58,12 @@ describe('Gemini Nano items that protect no one are dropped', () => {
   it('a link keeps its scheme, so it is still a link once sealed', () => {
     expect(vals('see http://intranet.acme.example:8080/x', 'http://intranet.acme.example', 'OTHER')).toEqual(['ORG:intranet.acme.example']);
   });
+  it('roles and groups are not names, unless written like one', () => {
+    for (const x of ['people', 'the people', 'all employees', 'mon équipe', 'le directeur']) expect(vals(`ask ${x} about it`, x, 'PERSON')).toEqual([]);
+    expect(vals('ask Patron about it', 'Patron', 'PERSON')).toEqual(['PERSON:Patron']);
+    expect(vals('ask people about it', 'People', 'PERSON')).toEqual([]);
+    expect(vals('the company Acme', 'company Acme', 'ORG')).toEqual(['ORG:company Acme']);
+  });
   it('the request itself is never sealed as a company', () => {
     for (const q of ['Traduis ce texte en anglais', 'is this contract fair', 'Explique-moi la photosynthèse simplement.'])
       expect(vals(q, q, 'OTHER')).toEqual([]);
@@ -66,7 +72,10 @@ describe('Gemini Nano items that protect no one are dropped', () => {
     expect(vals(`Hello. ${q}`, q, 'OTHER')).toEqual([]);
   });
   it('but anything that could hold a name, a number, a secret or another script is kept', () => {
-    for (const x of ['is Zorvan still my client', 'my badge is 48213', 'my login is ana_ruiz', 'acme widgets', 'correct horse battery staple', 'هل هذا العقد عادل'])
+    expect(vals('is Zorvan still my client', 'is Zorvan still my client', 'OTHER')).toEqual(['ORG:Zorvan']);
+    expect(vals('Comment calculer la TVA ?', 'Comment calculer la TVA ?', 'OTHER')).toEqual([]);
+    expect(vals('Explique le théorème de Pythagore.', 'Explique le théorème de Pythagore.', 'OTHER')).toEqual(['ORG:Pythagore']);
+    for (const x of ['my badge is 48213', 'my login is ana_ruiz', 'acme widgets', 'correct horse battery staple', 'هل هذا العقد عادل'])
       expect(vals(x, x, 'OTHER')).toHaveLength(1);
     for (const type of ['PERSON', 'SECRET', 'ADDRESS']) expect(vals('the old mill house', 'the old mill house', type)).toHaveLength(1);
     expect(vals('ask at the old mill', 'the old mill', 'OTHER')).toHaveLength(1);
@@ -75,6 +84,24 @@ describe('Gemini Nano items that protect no one are dropped', () => {
     const t = performance.now();
     for (const x of ['x'.repeat(50_000), '['.repeat(50_000), ' '.repeat(50_000) + 'a', 'a+'.repeat(25_000), '1'.repeat(50_000), 'the '.repeat(12_000)])
       nanoSpans(`${x} tail`, [{ type: 'OTHER', text: x }, { type: 'PERSON', text: x }]);
+    expect(performance.now() - t).toBeLessThan(1500);
+  });
+});
+
+describe('an answer cut short still counts', () => {
+  it('keeps the whole items, drops the one being written', () => {
+    expect(wholeItems('{"entities":[{"type":"PERSON","text":"Ana \\"A\\" Ruiz"},{"type":"ORG","text":"Acme"},{"type":"PERS')).toEqual([{ type: 'PERSON', text: 'Ana "A" Ruiz' }, { type: 'ORG', text: 'Acme' }]);
+    expect(wholeItems('prose, no JSON')).toEqual([]);
+  });
+  it('sees Nano going round in circles', () => {
+    const item = '{"type":"PERSON","text":"Ana Ruiz"}';
+    expect(runaway(`{"entities":[${Array(3).fill(item).join(',')}`)).toBe(false);
+    expect(runaway(`{"entities":[${Array(4).fill(item).join(',')}`)).toBe(true);
+    expect(runaway('{"entities":[' + ' '.repeat(100))).toBe(true);
+    const t = performance.now();
+    for (let i = 0; i < 200; i++) runaway('{"type"'.repeat(500 + i));
+    wholeItems('{"type":"A","text":"'.repeat(5000));
+    wholeItems('{"type":"A","text":"' + '\\'.repeat(50_000));
     expect(performance.now() - t).toBeLessThan(1500);
   });
 });

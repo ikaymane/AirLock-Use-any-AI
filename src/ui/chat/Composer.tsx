@@ -34,7 +34,7 @@ interface Props {
   onSendAsIs(): void;
   onEdit(): void;
   /** Files attached to the next message (read on this device; only their sealed text is sent). */
-  files: { id: string; name: string; size: number; note?: string }[];
+  files: { id: string; name: string; size: number; note?: string; hidden?: number }[];
   /** Documents still being read on this device. */
   reading: { id: string; name: string; step: string }[];
   /** Images being read / ready: a painted-over copy, or text only. */
@@ -179,6 +179,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
                 <FileText width={15} height={15} />
                 <span className="cl-file-name">{f.name}</span>
                 <span className="cl-file-size">{f.note ?? kb(f.size)}</span>
+                {f.hidden ? (
+                  <span className="cl-file-size" title="Text that cannot be seen in the document (covered, white on white, hidden rows or slides…) was left out: it is not sent.">
+                    {f.hidden} hidden left out
+                  </span>
+                ) : null}
                 <button type="button" className="cl-file-x" aria-label={`Remove ${f.name}`} onClick={() => p.onRemoveFile(f.id)}>
                   <Close width={13} height={13} />
                 </button>
@@ -236,7 +241,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               type="button"
               className="cl-icon-btn cl-attach"
               aria-label="Attach a file or image"
-              title="Attach a PDF, a Word or text file, or an image. It is read and protected on this device."
+              title="Attach a PDF, Office or text file, an email, or an image. It is read and protected on this device."
               disabled={!!p.disabledReason || p.streaming}
               onClick={() => picker.current?.click()}
             >

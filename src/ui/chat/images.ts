@@ -1,5 +1,6 @@
 // Image attachments in ChatLock: state per image, and how each one becomes part of the message.
 import type { OutboundImage } from '../../types';
+import { inertBlock } from '../../core/attachments';
 import { blobToBase64, IMAGE_TYPES, MAX_IMAGE_BYTES, type RedactedImage } from '../../core/image';
 
 export type ImageMode = 'image' | 'text';
@@ -36,7 +37,7 @@ export function imageTextBlocks(images: ImageAttachment[]): { ext: string; text:
 
 /** The message plus what was read from each text-only image, in clearly marked blocks. */
 export function withImageText(prompt: string, images: ImageAttachment[]): string {
-  const blocks = imageTextBlocks(images).map((b) => `--- ${b.label} ---\n${b.text}\n--- end of ${b.label.split(' ')[0]} ---`);
+  const blocks = imageTextBlocks(images).map((b) => `--- ${b.label} ---\n${inertBlock(b.text)}\n--- end of ${b.label.split(' ')[0]} ---`);
   return [prompt.trim(), ...blocks].filter(Boolean).join('\n\n');
 }
 

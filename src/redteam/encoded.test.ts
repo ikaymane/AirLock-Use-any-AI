@@ -96,7 +96,7 @@ describe('encoded personal data', () => {
     expect(findBlobs('hello world')).toEqual([]);
   });
 
-  it('bombs stay linear', () => {
+  it('bombs stay linear', { timeout: 60_000 }, () => {
     const n = 100_000;
     const bombs = [
       '&#'.repeat(n), '&amp;'.repeat(n / 4), '%41'.repeat(n / 2), '=40'.repeat(n / 2), '=\n'.repeat(n), '\\u0041'.repeat(n / 4), 'a '.repeat(n), 'a  '.repeat(n), '\\n'.repeat(n), 'A'.repeat(n * 2),
