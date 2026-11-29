@@ -55,18 +55,25 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
 
 | Dataset | Docs | Must-protect: rules → rules + Nano | Person names only | False positives: rules → + Nano |
 |---|---|---|---|---|
-| wikineural (real text) | 100 | 28/51 → **50/51** | 28/51 → 50/51 | 6 → 5 |
-| nemotron | 20 | 71/77 → **76/77** | 18/18 → 18/18 | 3 → 9 |
-| gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 8 |
-| ai4privacy | 20 | 73/101 → **88/101** | 7/18 → 15/18 | 14 → 26 |
-| gretel_finance | 20 | 59/71 → **67/71** | 34/41 → 38/41 | 33 → 69 |
-| **All** | **180** | **302 → 357 of 376 (80.3% → 94.9%)** | **95 → 133 of 140 (67.9% → 95.0%)** | **58 → 117 (6.4 → 13.0 /1k words)** |
+| wikineural (real text) | 100 | 28/51 → **49/51** | 28/51 → 49/51 | 6 → 4 |
+| nemotron | 20 | 71/77 → **77/77** | 18/18 → 18/18 | 3 → 9 |
+| gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 5 |
+| ai4privacy | 20 | 73/101 → **86/101** | 7/18 → 13/18 | 14 → 25 |
+| gretel_finance | 20 | 59/71 → **67/71** | 34/41 → 38/41 | 33 → 72 |
+| **All** | **180** | **302 → 355 of 376 (80.3% → 94.4%)** | **95 → 130 of 140 (67.9% → 92.9%)** | **58 → 115 (6.4 → 12.8 /1k words)** |
 
-- **The trade-off.** Nano adds recall and false positives together: +15 points of recall for +6.6 false
-  positives per 1,000 words, half of them in one financial set. They cost readability, not privacy.
+- **The trade-off.** Nano adds recall and false positives together: +14 points of recall for +6.3 false
+  positives per 1,000 words, two thirds of them in one financial set. They cost readability, not privacy.
   Round-trip errors in the sample: 0. No value protected by the rules alone was exposed by adding Nano.
+- **Which run this is.** Measured on 29 Nov 2026 in Chrome 158, with every prompt going through Firebase AI Logic
+  (`ONLY_ON_DEVICE`): 180 documents, no failed prompt, 5 answers cut short, median 2.6 s per document, no network
+  request during the run. The run before it, when `models.ts` called Chrome's Prompt API directly, gave 357 of
+  376 (94.9%) and 133 of 140 names; two values of difference is within what Nano changes from one run to the next.
+- **Cost of going through the SDK.** It opens a new Chrome session for every prompt. Measured on one short
+  message (6 prompts each way): first word after 0.9 s, against 0.12 s when a warm session was cloned; about
+  0.8 s more per prompt.
 - **First measure.** Before answers cut short were kept, 13 of 180 prompts failed and recall was 90.2%; now
-  none fails (6 answers were cut short and their items kept). Nano's answers vary from run to run, so part
+  none fails (a few answers are cut short and their items kept). Nano's answers vary from run to run, so part
   of the difference is chance. On the first run's answers, the filter (placeholders, quantities, form words,
   matches inside words) took false positives from 115 to 102 with the same recall.
 - **Ordinary prompts.** The datasets hold no plain questions, and Nano often returns the request itself as
@@ -75,6 +82,9 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
 - **Long documents.** A 5-page document with 92 unusual names: rules alone seal none of them (the gate shows
   all 92 for confirmation), Nano seals all 92. Reading it takes Nano about 85 s, in the background from the
   moment the file is attached.
+  A second file, made to be harder (92 invented names that share first names and surnames, and a message sent
+  while Nano was still reading): the gate stopped and asked about 4 names, and one first name left next to a twin
+  surname ("Ulbett", in a pair whose surname was already sealed), without a warning. Reading took 102 s.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total
   row and the direction, not the decimals. One machine, one Chrome version. The filters were improved between
   the two runs on tune documents, ordinary prompts and our own test files, never on held-out ones.
