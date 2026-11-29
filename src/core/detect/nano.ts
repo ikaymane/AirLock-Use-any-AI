@@ -242,9 +242,15 @@ export function nanoChunks(text: string): { off: number; chunk: string }[] {
 }
 
 // What Nano answered for a part of a text, in memory only: a file is read once, from the moment it is
-// attached, and not again when the message is sent or checked a second time.
+// attached (a message, while it is being typed), and not again when it is sent or checked.
+interface Reading {
+  entities: NanoEntity[];
+  complete: boolean;
+  /** Second reading, told what the first one found: what else could be personal? Null when not done. */
+  second: NanoEntity[] | null;
+}
 const CACHE_MAX = 400;
-const cache = new Map<string, ReturnType<typeof askNano>>();
+const cache = new Map<string, Promise<Reading>>();
 export const forgetNano = () => cache.clear();
 
 // Nano answers one prompt at a time. Prompts wait here, not inside Chrome, so their time limit starts when
@@ -271,13 +277,13 @@ function nextTurn() {
   else busy = false;
 }
 
-async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number; background?: boolean }): ReturnType<typeof askNano> {
+async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number; background?: boolean; stale?: () => boolean }): ReturnType<typeof askNano> {
   const background = !!o.background;
   if (!background) waiting++;
   try {
     await turn(background);
     try {
-      return await askNano(chunk, background ? { ...o, giveWay: () => waiting > 0 } : o);
+      return await askNano(chunk, background ? { ...o, giveWay: () => waiting > 0 || !!o.stale?.() } : o);
     } finally {
       nextTurn();
     }
@@ -286,11 +292,18 @@ async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number;
   }
 }
 
-function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean }): ReturnType<typeof askNano> {
+function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean; stale?: () => boolean }): Promise<Reading> {
   const key = chunk.trim();
   const known = cache.get(key);
   if (known) return known;
-  const p = askNow(chunk, o);
+  const p = (async (): Promise<Reading> => {
+    const first = await askNow(chunk, o);
+    if (!o.background || !first.complete) return { ...first, second: null };
+    // in the background there is time for the second opinion too: sending then has nothing left to wait for
+    const ignore = [...new Set(first.entities.map((e) => String(e.text).trim()))].filter(Boolean);
+    const again = await askNow(chunk, { ...o, ignore }).catch(() => null);
+    return { ...first, second: again?.complete ? again.entities.filter((e) => !ignore.some((i) => i.toLowerCase() === String(e.text).trim().toLowerCase())) : null };
+  })();
   cache.set(key, p);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   // a failed or unfinished answer is asked again next time
@@ -300,31 +313,41 @@ function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean })
 
 const BUDGET_MS = 60_000; // all the prompts for one text (a long attached document)
 
+export interface NanoResult {
+  spans: Span[];
+  complete: boolean;
+  /** What the second readings add (never sealed by itself: offered to the user), null when one is missing. */
+  second: Span[] | null;
+}
+
 /**
  * What Nano found, or null when it read nothing. `complete` is false when only a part was read (one
  * prompt failed, or a long document ran out of time): what it did find still counts, but the caller
  * must not say the whole text had Nano's reading.
  */
-export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number; budgetMs?: number; background?: boolean } = {}): Promise<{ spans: Span[]; complete: boolean } | null> {
+export async function detectNano(text: string, opts: { ignore?: string[]; timeoutMs?: number; budgetMs?: number; background?: boolean; stale?: () => boolean } = {}): Promise<NanoResult | null> {
   const ignore = opts.ignore ?? [];
   const spans: Span[] = [];
   if (Date.now() < pausedUntil && !opts.background) return null;
   const until = Date.now() + (opts.budgetMs ?? BUDGET_MS);
   let answered = 0;
   let read = 0; // to the end
+  let second: Span[] | null = [];
   const chunks = nanoChunks(text);
   for (const { off, chunk } of chunks) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || opts.stale?.()) break;
     try {
       while (opts.background && waiting > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
-      const ask = () => (ignore.length ? askNow(chunk, { ignore, timeoutMs: opts.timeoutMs }) : askOnce(chunk, opts));
+      const ask = () => (ignore.length ? askNow(chunk, { ignore, timeoutMs: opts.timeoutMs }).then((r): Reading => ({ ...r, second: null })) : askOnce(chunk, opts));
       let found = await ask();
       if (!found.complete && !ignore.length && Date.now() < until) {
         // once more: Nano rarely goes round in circles twice on the same text
         const again = await ask().catch(() => found);
-        found = { entities: [...found.entities, ...again.entities], complete: again.complete };
+        found = { entities: [...found.entities, ...again.entities], complete: again.complete, second: again.second };
       }
       for (const s of nanoSpans(chunk, found.entities, { ignore, offset: off })) spans.push(s);
+      if (!found.second) second = null;
+      else if (second) second.push(...nanoSpans(chunk, found.second, { offset: off }));
       timeoutsInARow = 0;
       answered++;
       if (found.complete) read++;
@@ -341,7 +364,7 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
       }
     }
   }
-  return answered ? { spans, complete: read === chunks.length } : null;
+  return answered ? { spans, complete: read === chunks.length, second: read === chunks.length ? second : null } : null;
 }
 
 /** Nano's JSON, even wrapped in a ```json fence or a sentence; anything unreadable throws (rules tier carries on). */

@@ -7,7 +7,7 @@ import { AirlockSession, type CloudPort } from '../../core/pipeline';
 import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
 import { detectSync } from '../../core/detect';
 import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
-import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage } from '../../ai/models';
+import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage, warmLocal } from '../../ai/models';
 import { nanoImageStatus, nanoStatus, type NanoStatus } from '../../ai/availability';
 import { detectNano, forgetNano } from '../../core/detect/nano';
 import { redactImage } from '../../core/image';
@@ -252,6 +252,21 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }, files.length || images.length ? 300 : 150);
     return () => window.clearTimeout(t);
   }, [draft, files, images, policy, store]);
+
+  // ---------- Nano reads the message while it is being written, on this device ----------
+  useEffect(() => {
+    if (useNano) warmLocal();
+  }, [useNano]);
+  useEffect(() => {
+    const text = composePrompt(draft, []).trim();
+    if (!useNano || text.length < 3 || text.length > 4000) return;
+    let stale = false;
+    const t = window.setTimeout(() => void detectNano(text, { background: true, budgetMs: 60_000, stale: () => stale }).catch(() => {}), 500);
+    return () => {
+      stale = true; // it was typed on: the next pause reads the new text
+      window.clearTimeout(t);
+    };
+  }, [draft, useNano]);
 
   // ---------- attachments: read on this device, never uploaded as files ----------
   const patchImage = (id: string, patch: Partial<ImageAttachment>) => setImages((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)));

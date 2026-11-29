@@ -77,7 +77,7 @@ export class AirlockSession {
   async prepare(input: string, settings: Settings, manual: { start: number; end: number; type?: EntityType }[] = [], images: OutboundImage[] = []): Promise<Prepared> {
     const events: RouterEvent[] = [];
     let t = performance.now();
-    const { spans, tier } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored });
+    const { spans, tier, second } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored });
     events.push({
       step: 'inspect',
       where: 'device',
@@ -98,7 +98,7 @@ export class AirlockSession {
     // Nano's second opinion (soft: suggestions) is for messages. A long document it has just read in full is
     // not read again: both locks still run on all of it.
     const readInFull = tier === 'rules+nano' && input.length > LONG_TEXT;
-    const gate = await runGate(sealed, this.vault, { ...settings, useNano: settings.useNano && !readInFull, ignored: this.ignored });
+    const gate = await runGate(sealed, this.vault, { ...settings, useNano: settings.useNano && !readInFull, ignored: this.ignored, second });
     // the image gate ran when each image was redacted (re-read of the painted copy): it joins this one
     if (images.length) {
       const left = images.flatMap((i) => i.leftover);

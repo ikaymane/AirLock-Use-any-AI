@@ -4,7 +4,7 @@
 //  Second opinion: Gemini Nano re-reads the sealed text and suggests anything it finds suspicious.
 // Honest limit: the gate can only catch what some detector can see. That's why the user
 // also reviews "what Google will see" before sending, and why "Try to break it" exists.
-import type { GateResult, EntityType } from '../types';
+import type { GateResult, EntityType, Span } from '../types';
 import type { Vault } from './vault';
 import { detectRules } from './detect/rules';
 import { detectNames, isStopWord, lookupFirstName, lookupLastName, suggestNamePairs } from './detect/names';
@@ -13,7 +13,7 @@ import { detectNano } from './detect/nano';
 import { decodedViews } from './detect/decode';
 import { keyOf, flexiblePattern } from './vault';
 
-export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[] }): Promise<GateResult> {
+export async function runGate(sealed: string, vault: Vault, opts: { useNano: boolean; policy: PolicyPack | null; ignored?: string[]; second?: Span[] }): Promise<GateResult> {
   const checks: GateResult['checks'] = [];
   const suggestions: GateResult['suggestions'] = [];
   const fakes = vault.allFakes();
@@ -84,7 +84,12 @@ export async function runGate(sealed: string, vault: Vault, opts: { useNano: boo
   }
 
   // Second opinion from Gemini Nano, on device
-  if (opts.useNano) {
+  if (opts.second) {
+    // already given in the background, on the same text: only what is still readable in the sealed text counts
+    const left = opts.second.filter((s) => withoutFakes.includes(s.value) && !isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase()));
+    for (const s of left) suggestions.push({ text: s.value, type: s.type, by: 'nano' });
+    checks.push({ name: 'Nano second opinion', passed: true, detail: left.length ? 'Suggestions below' : 'Nothing suspicious' });
+  } else if (opts.useNano) {
     const nano = await detectNano(sealed, { ignore: fakes, timeoutMs: 8000, budgetMs: 15_000 });
     if (nano) {
       for (const s of nano.spans) if (!isFake(s.value, s.type) && !ignored.has(s.value.toLowerCase())) suggestions.push({ text: s.value, type: s.type, by: 'nano' });

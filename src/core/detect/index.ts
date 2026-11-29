@@ -106,7 +106,7 @@ export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): 
   return filterIgnored(widenToWords(text, mergeSpans(personNotOrg(all))), opts.ignored);
 }
 
-export async function detect(text: string, opts: DetectOptions): Promise<{ spans: Span[]; tier: DetectionTier }> {
+export async function detect(text: string, opts: DetectOptions): Promise<{ spans: Span[]; tier: DetectionTier; second?: Span[] }> {
   const base = detectSync(text, opts);
   if (!opts.useNano) return { spans: base, tier: 'rules' };
   const nano = await detectNano(text);
@@ -114,7 +114,7 @@ export async function detect(text: string, opts: DetectOptions): Promise<{ spans
   // the same words found by both: the rules say what they are ("Client: Julien Moreau" is a person)
   const known = new Set(base.map((s) => `${s.start}:${s.end}`));
   const extra = nano.spans.filter((s) => !known.has(`${s.start}:${s.end}`));
-  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...extra])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules' };
+  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...extra])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules', ...(nano.second ? { second: nano.second } : {}) };
 }
 
 function filterIgnored(spans: Span[], ignored?: string[]) {

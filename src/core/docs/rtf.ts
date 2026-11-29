@@ -1,13 +1,14 @@
 // Rich Text (.rtf). One forward pass over control words, groups on an explicit stack; embedded objects,
 // pictures and every destination that is not body text are skipped, nothing is executed or decoded.
 // Not read: hidden text (\v), deleted changes, text of 2 points or less, white text without a background.
+import { type Cover, type Para, uncovered } from './cover';
 import { cleanLines, DocError, type DocRead, TextOut } from './zip';
 import { sameColour, WHITE } from './xml';
 
 const DROP = new Set(
   ('fonttbl colortbl stylesheet info pict object objdata nonshppict themedata colorschememapping datastore latentstyles listtable listoverridetable rsidtbl generator xmlnstbl ' +
     'fldinst filetbl revtbl annotation atnid atnauthor atnref atndate atrfstart atrfend bkmkstart bkmkend private template operator author title subject keywords comment doccomm company manager ' +
-    'mmathPr wgrffmtfilter sp sn sv shpinst pgdsctbl userprops passwordhash blipuid picprop falt panose listtext pntext xe tc rxe').split(' '),
+    'mmathPr wgrffmtfilter pgdsctbl userprops passwordhash blipuid picprop falt panose listtext pntext xe tc rxe').split(' '),
 );
 const CP: Record<number, string> = { 437: 'ibm866', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 65001: 'utf-8' };
 
@@ -25,6 +26,28 @@ interface State {
 export function rtfText(src: string, max: number): { text: string; hidden: number } {
   if (!/^\s{0,10}\{\\rtf/.test(src.slice(0, 40))) throw new DocError('This is not an RTF file.');
   const out = new TextOut(max);
+  const paras: Para[] = [];
+  const covers: Cover[] = [];
+  let here: string[] = [];
+  let chars = 0;
+  const endPara = () => {
+    paras.push({ text: here.join('') + '\n' });
+    here = [];
+  };
+  // a shape being read: {\shp{\*\shpinst\shptop…\shpwr3\shpfblwtxt0…{\sp{\sn fFilled}{\sv 0}}…}}
+  let shp: { depth: number; top: number; bottom: number; left: number; right: number; wrap: number; below: boolean; by: string; props: Map<string, string>; sn: string; at: number } | null = null;
+  let grab: 'sn' | 'sv' | '' = '';
+  const endShape = () => {
+    const s = shp!;
+    shp = null;
+    const prop = (k: string) => s.props.get(k)?.trim();
+    const height = (s.bottom - s.top) / 20;
+    const front = (s.wrap === 3 || s.wrap === 5) && !s.below && prop('fBehindDocument') !== '1' && prop('fHidden') !== '1';
+    const opaque = prop('fFilled') !== '0' && !(Number(prop('fillOpacity') ?? 65536) < 49_152);
+    const by = { '0': 'margin', '1': 'page', '2': 'para', '3': 'para' }[prop('posrelv') ?? ''] ?? s.by;
+    // a straight line (type 20) or a connector (32) hides nothing
+    if (front && opaque && !/^(?:20|32)$/.test(prop('shapeType') ?? '')) covers.push({ at: s.at, top: by === 'para' && (prop('posv') ?? '0') === '0' ? s.top / 20 : null, height });
+  };
   const stack: State[] = [];
   let st: State = { drop: false, hidden: false, tiny: false, colour: 0, back: 0, marker: false, shaded: false, uc: 1 };
   let decoder = new TextDecoder('windows-1252');
@@ -51,7 +74,9 @@ export function rtfText(src: string, max: number): { text: string; hidden: numbe
       return;
     }
     wasHidden = false;
-    out.add(s);
+    chars += s.length;
+    if (chars > max) out.add(s.repeat(Math.ceil(max / s.length) + 1)); // over the limit: throws
+    here.push(s);
   };
   const flushBytes = () => {
     if (!bytes.length) return;
@@ -94,11 +119,38 @@ export function rtfText(src: string, max: number): { text: string; hidden: numbe
       const on = num !== 0;
       switch (word) {
         case 'par':
-        case 'line':
         case 'sect':
         case 'page':
         case 'row':
+          if (!st.drop) endPara();
+          break;
+        case 'line':
           raw('\n');
+          break;
+        case 'shpinst':
+          shp = { depth: stack.length, top: 0, bottom: 0, left: 0, right: 0, wrap: 0, below: false, by: 'para', props: new Map(), sn: '', at: paras.length };
+          st.drop = true;
+          break;
+        case 'shptop':
+          if (shp) shp.top = num ?? 0;
+          break;
+        case 'shpbottom':
+          if (shp) shp.bottom = num ?? 0;
+          break;
+        case 'shpwr':
+          if (shp) shp.wrap = num ?? 0;
+          break;
+        case 'shpfblwtxt':
+          if (shp) shp.below = num === 1;
+          break;
+        case 'shpbypage':
+        case 'shpbymargin':
+          if (shp) shp.by = word.slice(5);
+          break;
+        case 'sn':
+        case 'sv':
+          st.drop = true;
+          if (shp) (grab = word), word === 'sn' ? (shp.sn = '') : shp.props.size < 400 && shp.props.set(shp.sn.trim(), '');
           break;
         case 'tab':
         case 'cell':
@@ -188,6 +240,8 @@ export function rtfText(src: string, max: number): { text: string; hidden: numbe
       i++;
     } else if (c === '}') {
       if (stack.length === inColours) inColours = -1;
+      grab = '';
+      if (shp && stack.length === shp.depth) endShape();
       st = stack.pop() ?? st;
       skipChars = 0;
       i++;
@@ -211,10 +265,18 @@ export function rtfText(src: string, max: number): { text: string; hidden: numbe
         s = s.slice(n);
         skipChars -= n;
       }
+      if (shp && grab && s.length < 400) {
+        if (grab === 'sn') shp.sn += s;
+        else if (shp.props.has(shp.sn.trim())) shp.props.set(shp.sn.trim(), shp.props.get(shp.sn.trim()) + s);
+      }
       raw(s);
     }
   }
   flushBytes();
+  endPara();
+  const shown = uncovered(paras, covers);
+  hidden += shown.hidden;
+  for (const x of shown.text) out.add(x);
   return { text: cleanLines(out.text()), hidden };
 }
 

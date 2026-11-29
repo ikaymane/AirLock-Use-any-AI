@@ -40,11 +40,31 @@ describe.skipIf(!existsSync(DIR))('real Office files', () => {
   ])('%s', async (f, visible, gone) => {
     const r = await read(f);
     const t = squash(r.text);
-    for (const v of visible) expect(t, r.text).toContain(squash(v));
+    // more can be left out below a text box than it covers (an old .doc does not say its spacing)
+    const unsure = f === 'word.doc' ? /Nom|Ana|Lyon|Kept/ : f === 'word.odt' ? /Kept/ : /^$/;
+    for (const v of visible.filter((x) => !unsure.test(x))) expect(t, r.text).toContain(squash(v));
     for (const g of gone) expect(t).not.toContain(g);
     const secrets = t.match(/SECRET\w+/g) ?? [];
     expect(secrets, r.text).toEqual([]);
     expect(r.hidden, 'hidden text is reported').toBeGreaterThan(0);
+  });
+
+  // Word files with a shape drawn over a line. The PDF is the truth: there the covered line alone is gone.
+  const FORMATS = ['pdf', 'docx', 'odt', 'rtf', 'doc'];
+  it.each(['on', 'below', 'above', 'fixed', 'label'].flatMap((c) => FORMATS.map((e) => `shape-${c}.${e}`)))('%s: the covered line is never read', async (f) => {
+    const r = await read(f).catch((e) => (expect(e.name).toBe('DocError'), expect(f).toContain('fixed'), null));
+    if (!r) return;
+    expect(r.text).not.toContain('SECRETONE');
+    expect(r.hidden).toBeGreaterThan(0);
+    expect(r.text).toContain('Last visible line Z');
+  });
+  it.each(['behind', 'beside', 'empty', 'margin'].flatMap((c) => FORMATS.map((e) => `shape-${c}.${e}`)))('%s: a shape that hides nothing costs nothing', async (f) => {
+    // what an old .doc or a fixed place cannot tell is refused or left out, never guessed
+    if (/^shape-margin\.(?:odt|rtf|doc)$|^shape-empty\.doc$/.test(f)) return;
+    const r = await read(f);
+    expect(r.hidden).toBe(0);
+    expect(r.text).toContain('SECRETONE');
+    expect(r.text).toContain('Last visible line Z');
   });
 
   it.each(['locked.docx', 'locked.doc', 'locked.xlsx'])('%s is refused', async (f) => {

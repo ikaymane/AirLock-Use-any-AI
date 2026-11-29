@@ -1,6 +1,7 @@
 // Word 97-2003 (.doc): an OLE compound file whose text is a list of pieces ([MS-DOC], [MS-CFB]).
 // Only the text and the few character properties that hide it are read: no macro, object, picture or field
 // code. Every offset is checked, chains cannot loop, and nothing recurses.
+import { type Cover, uncovered } from './cover';
 import { cleanLines, DocError, type DocRead } from './zip';
 
 const BROKEN = 'This file is damaged and could not be read.';
@@ -128,6 +129,26 @@ function hiddenRanges(word: Uint8Array, table: Uint8Array, fc: number, lcb: numb
   return out.sort((x, y) => x[0] - y[0]);
 }
 
+/** Shapes in front of the text ([MS-DOC] PlcfSpa): where they hang, as character positions. */
+function floatingShapes(table: Uint8Array, fc: number, lcb: number): { cp: number; top: number | null; height: number }[] {
+  if (lcb < 34 || fc + lcb > table.length) return [];
+  const t = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const n = Math.min(2000, Math.floor((lcb - 4) / 30));
+  const out: { cp: number; top: number | null; height: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = fc + (n + 1) * 4 + i * 26;
+    const top = t.getInt32(p + 8, true) / 20;
+    const bottom = t.getInt32(p + 16, true) / 20;
+    const flags = t.getUint16(p + 20, true);
+    const by = (flags >> 3) & 3; // 0 margin, 1 page, 2 paragraph
+    const wrap = (flags >> 5) & 15; // 3: the text does not flow around it
+    if ((wrap !== 3 && wrap !== 5) || flags & 0x4000) continue; // beside the text, or behind it
+    // whether it is filled is in the drawing data: taken as filled
+    out.push({ cp: t.getUint32(fc + i * 4, true), top: by === 2 ? top : null, height: bottom - top });
+  }
+  return out;
+}
+
 export function readDoc(bytes: Uint8Array, maxChars: number): DocRead {
   const stream = cfb(bytes);
   if (stream('EncryptedPackage')) throw new DocError('This file is password-protected.');
@@ -176,6 +197,7 @@ export function readDoc(bytes: Uint8Array, maxChars: number): DocRead {
   let field = 0; // inside a field's code
   const fieldSeen: boolean[] = [];
   let chars = 0;
+  const starts: { cp: number; at: number }[] = [{ cp: 0, at: 0 }]; // paragraphs: character position -> place in `out`
   for (let i = 0; i < pieces; i++) {
     const from = t.getUint32(p + i * 4, true);
     const to = Math.min(t.getUint32(p + (i + 1) * 4, true), total);
@@ -218,9 +240,21 @@ export function readDoc(bytes: Uint8Array, maxChars: number): DocRead {
       const ch = c === 0x07 ? '\t' : mark ? '\n' : c === 0x1e ? '-' : c === 0xa0 ? ' ' : c === 0x09 ? '\t' : c < 0x20 || c === 0x1f ? '' : String.fromCharCode(c);
       if (!ch) continue;
       out.push(ch);
+      if (c === 0x0d || c === 0x0c) starts.push({ cp: from + k + 1, at: out.length });
       if (++chars > maxChars) throw new DocError(`Too much text: up to ${Math.round(maxChars / 1024)} KB of text per file is read on this device.`);
     }
   }
   // a row ends with an empty cell mark: "a<tab>b<tab><tab>" -> "a<tab>b"
-  return { text: cleanLines(out.join('').replace(/\t\t/g, '\n')), hidden };
+  const paras = starts.map((s, i) => ({ text: out.slice(s.at, starts[i + 1]?.at).join('').replace(/\t\t/g, '\n') }));
+  const covers: Cover[] = floatingShapes(table, w.getUint32(0x1da, true), w.getUint32(0x1de, true)).map((f) => {
+    let at = 0;
+    while (at + 1 < starts.length && starts[at + 1].cp <= f.cp) at++;
+    return { at, top: f.top, height: f.height };
+  });
+  // the body is one run of paragraphs; notes, headers and text boxes follow it, elsewhere on the page
+  const body = starts.findIndex((s) => s.cp >= ccp[0]);
+  const last = body < 0 ? paras.length : body;
+  const shown = uncovered(paras.slice(0, last), covers.map((c) => ({ ...c, at: Math.max(0, Math.min(c.at, last - 1)) })));
+  for (const p of paras.slice(last)) shown.text.push(p.text);
+  return { text: cleanLines(shown.text.join('')), hidden: hidden + shown.hidden };
 }

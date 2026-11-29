@@ -85,7 +85,9 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
 (`scripts/make-office-files.ps1`: .docx .doc .rtf .odt .pdf, .xlsx .ods, .pptx .odp .pdf). Everything their
 reader sees must be read, and nothing planted as hidden: hidden, white, tiny and black-marked text, tracked
 deletions, comments, hidden rows, columns, sheets, slides and shapes, speaker notes, off-slide text, text
-under a black shape. All 24 checks pass; mammoth, an independent reader, finds no visible word that ours
+under a black shape. 45 more Word files (`scripts/make-shape-files.ps1`) draw a shape over a line in nine ways,
+in five formats: the covered line is never read. Only the PDF reader knows exactly what is covered; the others
+leave out every paragraph the shape could cover, or refuse the file when its place cannot be known. All checks pass; mammoth, an independent reader, finds no visible word that ours
 misses. PDF pages are drawn and text without ink is left out (`src/core/documents.test.ts`).
 
 `src/redteam/encoded.test.ts`: 30 encodings of the same personal data (entities, JSON, URL and mail escapes,

@@ -173,6 +173,9 @@ export async function localGenerateStream(prompt: string, jsonSchema: object | n
   }
 }
 
+/** Start Nano's session before it is needed: the first message then does not wait for it. */
+export const warmLocal = (): void => void baseSession('text').catch(() => {});
+
 const READ_IMAGE = `Read this image for a privacy tool running on the user's device.
 1. Transcribe ALL text in it exactly as written (keep line breaks, numbers, names, codes).
 2. Then, after a line "---", describe in 1-3 sentences what the image shows (a chart, a form, a receipt, a screenshot...), including any numbers a chart shows.

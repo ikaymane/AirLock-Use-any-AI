@@ -13,6 +13,14 @@ const d = (t: string) => detectSync(t, { policy: DEMO_POLICY });
 const types = (t: string) => d(t).map((s) => `${s.type}:${s.value}`);
 
 describe('rules', () => {
+  it('a second opinion given in the background still warns about what is left in the sealed text', async () => {
+    const v = new Vault();
+    const span = (value: string) => ({ start: 0, end: value.length, type: 'PERSON' as const, value, source: 'nano' as const, confidence: 0.7 });
+    const g = await runGate('Please call Zorvan today', v, { useNano: true, policy: null, second: [span('Zorvan'), span('Gone Already')] });
+    expect(g.suggestions.map((s) => s.text)).toEqual(['Zorvan']);
+    expect(g.checks.some((x) => x.name === 'Nano second opinion')).toBe(true);
+  });
+
   it('validators', () => {
     expect(luhn('4111 1111 1111 1111')).toBe(true);
     expect(luhn('4111 1111 1111 1112')).toBe(false);
