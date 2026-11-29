@@ -1,3 +1,4 @@
+import { detectSync } from './index';
 import { describe, expect, it } from 'vitest';
 import { detectFields } from './fields';
 
@@ -27,5 +28,13 @@ describe('labelled fields', () => {
 
   it('ignores times, URLs and operators', () => {
     expect(f('Meeting at 10:30, see https://example.com/a?page=2, if (a == b) x => y')).toEqual([]);
+  });
+});
+
+describe('a label says company, the words say person', () => {
+  const types = (x: string) => detectSync(x, { policy: null }).map((s) => `${s.type}:${s.value}`);
+  it('first and last name: a person, whose email follows', () => {
+    expect(types('Client: Julien Moreau')).toContain('PERSON:Julien Moreau');
+    for (const x of ['Acme Corp', 'Julien Moreau Consulting', 'Morgan Stanley', 'Lakeside Family Clinic']) expect(types(`Client: ${x}`).join()).not.toContain(`PERSON:${x}`);
   });
 });

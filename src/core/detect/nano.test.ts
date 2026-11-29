@@ -58,8 +58,16 @@ describe('Gemini Nano items that protect no one are dropped', () => {
   it('a link keeps its scheme, so it is still a link once sealed', () => {
     expect(vals('see http://intranet.acme.example:8080/x', 'http://intranet.acme.example', 'OTHER')).toEqual(['ORG:intranet.acme.example']);
   });
+  it('an item must look like its type', () => {
+    for (const [x, type] of [['in the other files', 'EMAIL'], ['the phone', 'PHONE'], ['my account', 'IBAN'], ['an id card', 'NATIONAL_ID']]) expect(vals(`see ${x} now`, x, type)).toEqual([]);
+    expect(vals('ana at x dot fr', 'ana at x dot fr', 'EMAIL')).toEqual(['EMAIL:ana at x dot fr']);
+    expect(vals('call zero six one two', 'zero six one two', 'PHONE')).toEqual(['PHONE:zero six one two']);
+    expect(vals('see Zorvan now', 'Zorvan', 'EMAIL')).toEqual(['ORG:Zorvan']);
+  });
   it('roles and groups are not names, unless written like one', () => {
     for (const x of ['people', 'the people', 'all employees', 'mon équipe', 'le directeur']) expect(vals(`ask ${x} about it`, x, 'PERSON')).toEqual([]);
+    for (const x of ['and the people with an email', 'List the two people of section 1']) expect(vals(`${x} now`, x, 'PERSON')).toEqual([]);
+    for (const x of ['Zorvan and the team', 'the people of zorvan', 'le dossier de zorvan']) expect(vals(`see ${x}`, x, 'PERSON')).toHaveLength(1);
     expect(vals('ask Patron about it', 'Patron', 'PERSON')).toEqual(['PERSON:Patron']);
     expect(vals('ask people about it', 'People', 'PERSON')).toEqual([]);
     expect(vals('the company Acme', 'company Acme', 'ORG')).toEqual(['ORG:company Acme']);

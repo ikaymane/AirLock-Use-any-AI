@@ -82,10 +82,23 @@ export function runaway(soFar: string): boolean {
   return n >= 4;
 }
 
+const NUMBER_WORD = /(?:^|[^\p{L}])(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|zéro|un|deux|trois|quatre|cinq|sept|huit|neuf|vingt|trente|quarante|cinquante|soixante)(?![\p{L}])/giu;
+
+function fitsType(type: EntityType, t: string): boolean {
+  if (type === 'EMAIL') return /[@＠]|(?:^|[^\p{L}])(?:at|arobase|chez|dot|point)(?![\p{L}])/iu.test(t);
+  if (type === 'PHONE' || type === 'IBAN' || type === 'NATIONAL_ID') return /\p{Nd}/u.test(t) || (t.match(NUMBER_WORD)?.length ?? 0) >= 3;
+  return true;
+}
+
 /** The type to seal with, or null for an item that says nothing about anyone. */
 function typeOf(type: string, t: string): EntityType | null {
   // a type outside the schema (Nano does not always follow it) is treated as an organisation
   const known = (NANO_TYPES.includes(type) ? type : 'ORG') as EntityType;
+  // "in the other files" as an EMAIL: an item that cannot be what its type says is ordinary words, unless a
+  // capital or a digit in it could be something real
+  // one word without a number ("Box", "Lyon") is not an address
+  if (known === 'ADDRESS' && !/\p{Nd}|\p{L}[^\p{L}]+\p{L}/u.test(t)) return null;
+  if (!fitsType(known, t)) return /\p{Lu}|\p{Nd}/u.test(t) || !/^[\p{Script=Latin}\s'’,.-]+$/u.test(t) ? 'ORG' : null;
   if (known !== 'ORG' || /\p{L}/u.test(t)) return known;
   // an "organisation" without a letter is a number: a quantity or a year says nothing, a longer one is an ID
   const digits = t.replace(/\P{Nd}/gu, '');
@@ -120,11 +133,19 @@ const GENERIC_NOUNS = new Set(
 );
 const TITLE_BEFORE = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Miss|Dr|Prof|M|Mme|Mlle|Me|Monsieur|Madame|Sir|Si|Sidi|Lalla)\.?\s$/iu;
 
-/** Only articles, pronouns and form words ("Le", "Policy Summary"): not a name of anyone. */
+const LINK_WORDS = new Set('and or of in on for to with from by about at as et ou dans sur pour avec par chez au aux en'.split(' '));
+const ARTICLE = /^(?:the|a|an|my|your|this|these|all|le|la|les|un|une|des|mon|ma|mes|ce|cet|cette|ces)$/;
+
+/**
+ * Only articles, pronouns, roles and form words ("Le", "Policy Summary", "and the people with an email"): not a
+ * name of anyone. In a phrase the first word may be a verb, when an article follows ("List the two people").
+ */
 function onlyGenericWords(t: string): boolean {
-  if (t.length > 60 || /\p{N}/u.test(t)) return false;
+  if (t.length > 120 || /\p{Nd}{3}/u.test(t)) return false;
   const words = t.match(/\p{L}[\p{L}'’-]*/gu) ?? [];
-  return words.length > 0 && words.every((w) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w) || GRAMMAR_WORDS.has(w) || GENERIC_NOUNS.has(w));
+  const generic = (w: string) => FUNCTION_WORDS.has(w.toLowerCase()) || isStopWord(w) || GRAMMAR_WORDS.has(w) || GENERIC_NOUNS.has(w);
+  if (words.length < 3) return words.length > 0 && !/\p{N}/u.test(t) && words.every(generic);
+  return words.every((w, i) => generic(w) || LINK_WORDS.has(w) || (i === 0 && words.length >= 4 && ARTICLE.test(words[1])));
 }
 
 const GRAMMAR_WORDS = new Set([

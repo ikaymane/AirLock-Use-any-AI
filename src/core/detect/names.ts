@@ -210,6 +210,9 @@ const CAPS_RE = new RegExp(
   'gu',
 );
 
+/** A first name that is nothing else (not a word, a place or a surname too). */
+export const isFirstName = (w: string) => !AMBIGUOUS_FIRST.has(w) && (FIRST_NAME_SET.has(w) || (/^\p{Lu}/u.test(w) && index.has(w.toLowerCase()) && !WORDLIKE.has(w.toLowerCase())));
+
 export function isFemaleCue(cue: string) {
   return FEMALE_CUES.test(cue.trim());
 }

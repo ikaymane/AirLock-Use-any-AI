@@ -1,6 +1,6 @@
 import type { DetectionTier, EntityType, Span } from '../../types';
 import { detectRules } from './rules';
-import { detectNames } from './names';
+import { detectNames, isFirstName } from './names';
 import { detectPolicy, localeOptions, type PolicyPack } from './policy';
 import { detectNano } from './nano';
 import { escapeMask } from './decode';
@@ -83,12 +83,27 @@ export interface DetectOptions {
   ignored?: string[]; // values the user marked as not sensitive
 }
 
+const ORG_WORD =
+  /(?:^|[^\p{L}])(?:clinic|clinique|hospital|group|groupe|bank|banque|partners?|holdings?|consulting|conseil|services?|corp|corporation|inc|llc|llp|ltd|limited|sarl|sas|sa|gmbh|bv|ag|plc|company|co|cie|associates?|associés|studios?|school|école|university|foundation|fondation|institute?|agency|agence|motors?|foods?|hotel|hôtel|restaurant|café|pharmacy|pharmacie|law|legal|labs?|systems?|solutions?|technologies|industries|international|capital|insurance|assurances?|transports?|construction|immobilier|shop|store|stores|media|travel|design|sons|fils|brothers|frères|and|et)(?![\p{L}])/iu;
+
+/** "Client: Julien Moreau": the label says company, the words say person. A first and last name is a person. */
+function personNotOrg(spans: Span[]): Span[] {
+  const people = new Set(spans.filter((s) => s.type === 'PERSON' && s.confidence >= 0.75).map((s) => `${s.start}:${s.end}`));
+  return people.size
+    ? spans.map((s) => {
+        if (s.type !== 'ORG' || s.source !== 'rule' || !people.has(`${s.start}:${s.end}`) || ORG_WORD.test(s.value)) return s;
+        const words = s.value.split(' ');
+        return words.length >= 2 && words.length <= 3 && isFirstName(words[0]) ? { ...s, type: 'PERSON' as const } : s;
+      })
+    : spans;
+}
+
 export function detectSync(text: string, opts: Omit<DetectOptions, 'useNano'>): Span[] {
   const manual: Span[] = (opts.manual ?? [])
     .filter((m) => m.end > m.start)
     .map((m) => ({ start: m.start, end: m.end, type: m.type ?? 'POLICY', value: text.slice(m.start, m.end), source: 'manual', confidence: 1 }));
   const all = [...manual, ...detectPolicy(text, opts.policy), ...detectRules(text, localeOptions(opts.policy)), ...detectNames(text)];
-  return filterIgnored(widenToWords(text, mergeSpans(all)), opts.ignored);
+  return filterIgnored(widenToWords(text, mergeSpans(personNotOrg(all))), opts.ignored);
 }
 
 export async function detect(text: string, opts: DetectOptions): Promise<{ spans: Span[]; tier: DetectionTier }> {
@@ -96,7 +111,10 @@ export async function detect(text: string, opts: DetectOptions): Promise<{ spans
   if (!opts.useNano) return { spans: base, tier: 'rules' };
   const nano = await detectNano(text);
   if (nano === null) return { spans: base, tier: 'rules' };
-  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...nano.spans])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules' };
+  // the same words found by both: the rules say what they are ("Client: Julien Moreau" is a person)
+  const known = new Set(base.map((s) => `${s.start}:${s.end}`));
+  const extra = nano.spans.filter((s) => !known.has(`${s.start}:${s.end}`));
+  return { spans: filterIgnored(widenToWords(text, mergeSpans([...base, ...extra])), opts.ignored), tier: nano.complete ? 'rules+nano' : 'rules' };
 }
 
 function filterIgnored(spans: Span[], ignored?: string[]) {

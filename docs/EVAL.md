@@ -51,33 +51,45 @@ AI writes cannot leak them (exfiltration guard). That is by design and now count
 Nano runs only inside Chrome, about 2 to 5 seconds per document, so this is a **sample**, not the whole
 held-out half: 180 held-out documents spread evenly (100 wikineural, 20 of each other set), 376
 must-protect values, 9,003 words. Same scoring as above. Each document is sent to Nano once, with the
-app's own prompt, schema and 8 s limit (`scripts/nano-eval.js`); both columns use the same answers.
+app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns use the same answers.
 
 | Dataset | Docs | Must-protect: rules → rules + Nano | Person names only | False positives: rules → + Nano |
 |---|---|---|---|---|
-| wikineural (real text) | 100 | 28/51 → **47/51** | 28/51 → 47/51 | 6 → 7 |
-| nemotron | 20 | 71/77 → **77/77** | 18/18 → 18/18 | 3 → 10 |
-| gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 3 |
-| ai4privacy | 20 | 73/101 → **78/101** | 7/18 → 10/18 | 14 → 34 |
-| gretel_finance | 20 | 58/71 → **61/71** | 33/41 → 35/41 | 33 → 48 |
-| **All** | **180** | **301 → 339 of 376 (80.1% → 90.2%)** | **94 → 122 of 140 (67.1% → 87.1%)** | **58 → 102 (6.4 → 11.3 /1k words)** |
+| wikineural (real text) | 100 | 28/51 → **50/51** | 28/51 → 50/51 | 6 → 5 |
+| nemotron | 20 | 71/77 → **76/77** | 18/18 → 18/18 | 3 → 9 |
+| gretel_en | 20 | 71/76 → **76/76** | 8/12 → 12/12 | 2 → 8 |
+| ai4privacy | 20 | 73/101 → **88/101** | 7/18 → 15/18 | 14 → 26 |
+| gretel_finance | 20 | 59/71 → **67/71** | 34/41 → 38/41 | 33 → 69 |
+| **All** | **180** | **302 → 357 of 376 (80.3% → 94.9%)** | **95 → 133 of 140 (67.9% → 95.0%)** | **58 → 117 (6.4 → 13.0 /1k words)** |
 
-- **The trade-off.** Nano adds recall and false positives together: +10 points of recall for +5 false
-  positives per 1,000 words (of those Nano adds, about half are tagged as companies, a quarter as
-  national IDs). They cost readability, not privacy. Round-trip errors in the sample: 0.
-- **Nothing got worse.** No value protected by the rules alone was exposed by adding Nano.
-- **Filter.** Looking only at tune documents, Nano items that protect no one are now dropped
-  (placeholders, quantities and years tagged as companies, form words, matches inside other words),
-  and a link tagged as a company keeps its scheme. Held-out false positives 115 → 102 (wikineural
-  14 → 7), round-trip errors 1 → 0, recall unchanged (339/376).
-- **Ordinary prompts.** The datasets hold no plain questions, and Nano often returns the request itself
-  as an "other" item ("Traduis ce texte en anglais"), which was then sealed as a company. On 40 ordinary
-  prompts we wrote (English and French, nothing personal in them; written after the rule), 19
-  were altered before, 3 after. The 3 hold a capitalised word, which could be a name, so they stay protected.
-- **Nano is not always there.** 13 of 180 prompts (7%) ran past 8 s; those documents count above with
-  the rules tier only, as they do in the app.
+- **The trade-off.** Nano adds recall and false positives together: +15 points of recall for +6.6 false
+  positives per 1,000 words, half of them in one financial set. They cost readability, not privacy.
+  Round-trip errors in the sample: 0. No value protected by the rules alone was exposed by adding Nano.
+- **First measure.** Before answers cut short were kept, 13 of 180 prompts failed and recall was 90.2%; now
+  none fails (6 answers were cut short and their items kept). Nano's answers vary from run to run, so part
+  of the difference is chance. On the first run's answers, the filter (placeholders, quantities, form words,
+  matches inside words) took false positives from 115 to 102 with the same recall.
+- **Ordinary prompts.** The datasets hold no plain questions, and Nano often returns the request itself as
+  an "other" item, which was then sealed as a company. On 40 ordinary prompts we wrote (English and French,
+  nothing personal in them), 19 were altered at first, 1 now.
+- **Long documents.** A 5-page document with 92 unusual names: rules alone seal none of them (the gate shows
+  all 92 for confirmation), Nano seals all 92. Reading it takes Nano about 85 s, in the background from the
+  moment the file is attached.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total
-  row and the direction, not the decimals. One machine, one Chrome version.
+  row and the direction, not the decimals. One machine, one Chrome version. The filters were improved between
+  the two runs on tune documents, ordinary prompts and our own test files, never on held-out ones.
+
+## Documents
+
+`src/redteam/office.test.ts` reads files written by Word, Excel and PowerPoint themselves
+(`scripts/make-office-files.ps1`: .docx .doc .rtf .odt .pdf, .xlsx .ods, .pptx .odp .pdf). Everything their
+reader sees must be read, and nothing planted as hidden: hidden, white, tiny and black-marked text, tracked
+deletions, comments, hidden rows, columns, sheets, slides and shapes, speaker notes, off-slide text, text
+under a black shape. All 24 checks pass; mammoth, an independent reader, finds no visible word that ours
+misses. PDF pages are drawn and text without ink is left out (`src/core/documents.test.ts`).
+
+`src/redteam/encoded.test.ts`: 30 encodings of the same personal data (entities, JSON, URL and mail escapes,
+base64 in six forms, base32, hex, character codes, letter spacing). 22 left readable before, none now.
 
 ## What changed
 
@@ -102,7 +114,7 @@ app's own prompt, schema and 8 s limit (`scripts/nano-eval.js`); both columns us
 ## Honest limits
 
 - **Names in free text without a cue or a known first name** are the main miss (real Wikipedia names:
-  65%). Gemini Nano, when Chrome has it, closes most of this gap (see its section); without it, it stays.
+  65%). Gemini Nano, when Chrome has it, closes nearly all of this gap (see its section); without it, it stays.
 - **gretel_finance "name" labels** include headings, placeholders and nouns, so part of its gap is
   label noise rather than a miss.
 - **Companies** (~20–53%) and **special categories** (~9%) are weak in the rules tier.
