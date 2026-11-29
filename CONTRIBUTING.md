@@ -33,7 +33,7 @@ npm run build
 |---|---|
 | Attack lab results | `npm run bench` |
 | Sample files | `python scripts/make-samples.py` |
-| README pictures | `node scripts/readme/build.mjs` |
+| README pictures | `python scripts/readme/build.py` |
 | Office test files (Windows, Office) | `scripts/make-office-files.ps1`, `scripts/make-shape-files.ps1` |
 | Public datasets | `python -I scripts/fetch-eval-data.py .eval-data` |
 | Nano measure (Chrome console) | `scripts/nano-eval.js` |
