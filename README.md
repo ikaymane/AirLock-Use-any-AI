@@ -214,14 +214,10 @@ A Chrome extension with its own composer (so the host site never holds a real va
 
 ## Team and licence
 
-<table>
-  <tr>
-    <td width="50%"><a href="https://github.com/ikaymane"><img src="docs/readme/team-aymane.svg" width="100%" alt="Aymane, @ikaymane. Built: web app, architecture, UI. Security: vault and twins, double lock, document readers, Gemini Nano."></a></td>
-    <td width="50%"><a href="https://github.com/Nassimegha"><img src="docs/readme/team-nassime.svg" width="100%" alt="Nassime, @Nassimegha. Built: Chrome extension. Security: six country packs, checksums, 42-text test corpus."></a></td>
-  </tr>
-  <tr>
-    <td colspan="2"><a href="LICENSE"><img src="docs/readme/licence.svg" width="100%" alt="Apache License 2.0. Use it, change it, share it. Geist typeface by Vercel, OFL."></a></td>
-  </tr>
-</table>
+<p align="center">
+  <a href="https://github.com/ikaymane"><img src="docs/readme/team-aymane.svg" width="49%" alt="Aymane, @ikaymane. Built: web app, architecture, UI. Security: vault and twins, double lock, document readers, Gemini Nano."></a>
+  <a href="https://github.com/Nassimegha"><img src="docs/readme/team-nassime.svg" width="49%" alt="Nassime, @Nassimegha. Built: Chrome extension. Security: six country packs, checksums, 42-text test corpus."></a>
+  <a href="LICENSE"><img src="docs/readme/licence.svg" width="98.5%" alt="Apache License 2.0. Use it, change it, share it. Geist typeface by Vercel, OFL."></a>
+</p>
 
 The [extension](https://github.com/Nassimegha/airlock/tree/main/apps/extension) lives in its own repository and is not part of this submission.
