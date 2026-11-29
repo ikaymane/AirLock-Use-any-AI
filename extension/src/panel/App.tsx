@@ -204,17 +204,24 @@ export function App({ env }: { env: PanelEnv }) {
     box.current?.focus();
   }
 
-  async function addFiles(list: File[]) {
-    let acc = files;
-    for (const f of list) {
-      setReading(f.name);
-      const r = await readAttachment(f, acc, { onStep: (st) => setReading(`${f.name}: ${st}`) });
-      if (r.ok) acc = [...acc, r.file];
-      else setNotice({ text: `${r.name}: ${r.reason}`, warn: true });
-    }
-    setReading(null);
-    setFiles(acc);
-    box.current?.focus();
+  // files are read one after another, even when a drop and the picker arrive together: each read
+  // sees the files already attached (limits per message), and none is lost
+  const reads = useRef<Promise<void>>(Promise.resolve());
+  const filesRef = useRef<Attachment[]>([]);
+  filesRef.current = files;
+  function addFiles(list: File[]) {
+    reads.current = reads.current.then(async () => {
+      for (const f of list) {
+        setReading(f.name);
+        const r = await readAttachment(f, filesRef.current, { onStep: (st) => setReading(`${f.name}: ${st}`) }).catch(() => ({ ok: false as const, name: f.name, reason: 'This file could not be read on this device. Nothing was sent.' }));
+        if (r.ok) {
+          filesRef.current = [...filesRef.current, r.file];
+          setFiles(filesRef.current);
+        } else setNotice({ text: `${r.name}: ${r.reason}`, warn: true });
+      }
+      setReading(null);
+      box.current?.focus();
+    });
   }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -236,10 +243,10 @@ export function App({ env }: { env: PanelEnv }) {
         </div>
         <div className="ap-tools">
           <button type="button" className="ap-icon" onClick={env.openOptions} aria-label="Settings">
-            âš™
+            ⚙
           </button>
           <button type="button" className="ap-icon" onClick={env.hide} aria-label="Hide Airlock">
-            âœ•
+            ✕
           </button>
         </div>
       </header>
@@ -266,11 +273,11 @@ export function App({ env }: { env: PanelEnv }) {
                 {t.files.map((f) => (
                   <span key={f.name} className="ap-file">
                     {f.name}
-                    {f.note ? ` Â· ${f.note}` : ''}
+                    {f.note ? ` · ${f.note}` : ''}
                   </span>
                 ))}
               </div>
-              {t.status === 'checking' && <p className="ap-line">Checking on this deviceâ€¦</p>}
+              {t.status === 'checking' && <p className="ap-line">Checking on this device…</p>}
               {t.status === 'blocked' && t.blocked && (
                 <div className="ap-line bad" role="alert">
                   <p>Blocked, nothing was sent. {t.blocked.reason}</p>
@@ -287,7 +294,7 @@ export function App({ env }: { env: PanelEnv }) {
                   </div>
                 </div>
               )}
-              {t.status === 'sending' && <p className="ap-line">Sent to {label}, protected. Waiting for the answerâ€¦</p>}
+              {t.status === 'sending' && <p className="ap-line">Sent to {label}, protected. Waiting for the answer…</p>}
               {t.status === 'error' && (
                 <p className="ap-line bad" role="alert">
                   {t.error}
@@ -314,14 +321,14 @@ export function App({ env }: { env: PanelEnv }) {
               {t.sealed && (
                 <details className="ap-details">
                   <summary>
-                    What left your device{t.fakes?.length ? ` Â· ${t.fakes.length} protected` : ''}
+                    What left your device{t.fakes?.length ? ` · ${t.fakes.length} protected` : ''}
                   </summary>
                   <pre>{t.sealed}</pre>
                   {!!t.fakes?.length && (
                     <ul>
                       {t.fakes.map((f) => (
                         <li key={f.fake}>
-                          <span className="dim">{TYPE_LABEL[f.type]}</span> {f.real} â†’ <code>{f.fake}</code>
+                          <span className="dim">{TYPE_LABEL[f.type]}</span> {f.real} → <code>{f.fake}</code>
                         </li>
                       ))}
                     </ul>
@@ -369,11 +376,11 @@ export function App({ env }: { env: PanelEnv }) {
               <span key={f.id} className="ap-file">
                 {f.name}
                 <button type="button" className="ap-link" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}>
-                  âœ•
+                  ✕
                 </button>
               </span>
             ))}
-            {reading && <span className="dim">Reading {reading}â€¦</span>}
+            {reading && <span className="dim">Reading {reading}…</span>}
           </div>
         )}
         <textarea

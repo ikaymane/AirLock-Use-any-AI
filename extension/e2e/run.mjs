@@ -108,7 +108,10 @@ async function main() {
     pass(`site box stays empty, the page saw no key event; our composer got "${composer}"`);
 
     step('send a message with planted real values');
-    await panel.fill('textarea', MESSAGE);
+    if (record) {
+      await panel.fill('textarea', '');
+      await panel.type('textarea', MESSAGE, { delay: 22 });
+    } else await panel.fill('textarea', MESSAGE);
     await panel.waitForFunction(() => /\d+ will be protected/.test(document.querySelector('.ap-count')?.textContent ?? ''), null, { timeout: 5000 });
     pass(`live count: "${await panel.textContent('.ap-count')}"`);
     await panel.press('textarea', 'Enter');
@@ -168,7 +171,10 @@ async function main() {
     if (foreign.length) fail(`unexpected requests: ${foreign.map((r) => r.url).join(', ')}`);
     pass(`${requests.length} requests, all to the local mock page or the extension's own files: no network request from the extension`);
 
-    if (headed || record) await page.waitForTimeout(2500);
+    if (headed || record) {
+      await panel.click('.ap-turn summary').catch(() => {});
+      await page.waitForTimeout(4000);
+    }
     console.log('\nE2E PASSED');
   } finally {
     await ctx.close();

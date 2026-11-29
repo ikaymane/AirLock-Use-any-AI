@@ -15,3 +15,5 @@ public/pdf/
 
 extension/dist/
 extension/dist-e2e/
+extension/e2e/shots/
+extension/e2e/video/
