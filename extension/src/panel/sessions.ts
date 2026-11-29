@@ -3,7 +3,7 @@
 // (secureStore: AES-GCM, non-extractable key), never in the host page.
 // A new conversation has no id until the site saves it: its session lives in memory and, once
 // used, is stored under the id the site gives it (same object, same vault).
-import { AirlockSession, type CloudPort } from '../../../src/core/pipeline';
+import { AirlockSession, IDLE_TTL_MS, type CloudPort } from '../../../src/core/pipeline';
 import { destroyKey } from '../../../src/core/secureStore';
 
 export const KEY_ID = 'ext-v1';
@@ -63,6 +63,28 @@ export class Sessions {
     this.lastId = undefined;
     await wipeStorage(storage);
   }
+}
+
+/** Drops every stored conversation idle for longer than the TTL. The engine drops an expired one
+ *  only when it is opened again: without this sweep, a conversation never reopened would stay on
+ *  the device (encrypted) for good. An entry that cannot be read is dropped too. */
+export function sweepExpired(storage: Storage | null, now = Date.now(), ttlMs = IDLE_TTL_MS): number {
+  if (!storage) return 0;
+  let dropped = 0;
+  for (const k of Object.keys(storage)) {
+    if (!k.startsWith(STORE_PREFIX)) continue;
+    let savedAt = NaN;
+    try {
+      savedAt = Number((JSON.parse(storage.getItem(k) ?? 'null') as { savedAt?: unknown } | null)?.savedAt);
+    } catch {
+      /* unreadable: dropped below */
+    }
+    if (!(now - savedAt < ttlMs)) {
+      storage.removeItem(k);
+      dropped++;
+    }
+  }
+  return dropped;
 }
 
 export async function wipeStorage(storage: Storage | null): Promise<void> {

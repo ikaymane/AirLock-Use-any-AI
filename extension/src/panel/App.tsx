@@ -118,9 +118,49 @@ export function App({ env }: { env: PanelEnv }) {
     return () => void off();
   }, [link, env, follow]);
 
+  // follow the answer as it streams, unless the user scrolled up to read; a new turn always shows
+  const pinned = useRef(true);
+  const lastCount = useRef(0);
   useEffect(() => {
-    thread.current?.scrollTo({ top: thread.current.scrollHeight });
+    const el = thread.current;
+    if (!el) return;
+    if (pinned.current || turns.length > lastCount.current) el.scrollTo({ top: el.scrollHeight });
+    lastCount.current = turns.length;
   }, [turns]);
+  const onScroll = () => {
+    const el = thread.current;
+    if (el) pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
+
+  // the composer grows with what is typed (up to its max height in CSS)
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [draft]);
+
+  // the restored answer, as plain text, for the Copy button (real values: this device only)
+  const [copied, setCopied] = useState<string | null>(null);
+  async function copy(t: PanelTurn) {
+    const s = sessionRef.current;
+    if (!s || t.answerSealed === undefined) return;
+    const text = s.vault.restore(t.answerSealed).text;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // the clipboard API may be refused in a frame: the old way still works on a click
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.append(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(t.id);
+    setTimeout(() => setCopied((c) => (c === t.id ? null : c)), 1600);
+  }
 
   const live = useMemo(() => {
     const t = composePrompt(draft, files);
@@ -204,6 +244,13 @@ export function App({ env }: { env: PanelEnv }) {
     box.current?.focus();
   }
 
+  /** After an error or a stop: the text goes back to the composer, the turn stays (it may already
+   *  have left, and its record of what left must not disappear). */
+  function reuse(t: PanelTurn) {
+    setDraft(t.text);
+    box.current?.focus();
+  }
+
   // files are read one after another, even when a drop and the picker arrive together: each read
   // sees the files already attached (limits per message), and none is lost
   const reads = useRef<Promise<void>>(Promise.resolve());
@@ -258,7 +305,7 @@ export function App({ env }: { env: PanelEnv }) {
       )}
       <p className="ap-tier">{useNano ? 'Gemini Nano + rules, on this device' : 'Rules + policy on this device (Gemini Nano not available here)'}</p>
 
-      <div className="ap-thread" ref={thread} aria-live="polite">
+      <div className="ap-thread" ref={thread} onScroll={onScroll} aria-live="polite">
         {!turns.length && (
           <div className="ap-empty">
             <p>Write here instead of {label}'s box.</p>
@@ -296,9 +343,14 @@ export function App({ env }: { env: PanelEnv }) {
               )}
               {t.status === 'sending' && <p className="ap-line">Sent to {label}, protected. Waiting for the answer…</p>}
               {t.status === 'error' && (
-                <p className="ap-line bad" role="alert">
-                  {t.error}
-                </p>
+                <div className="ap-line bad" role="alert">
+                  <p>{t.error}</p>
+                  <div className="ap-row">
+                    <button type="button" className="ap-btn ghost" onClick={() => reuse(t)} disabled={busy}>
+                      Edit and retry
+                    </button>
+                  </div>
+                </div>
               )}
               {(t.status === 'streaming' || t.status === 'done' || t.status === 'stopped') && t.answerSealed !== undefined && (
                 <div className="ap-answer" dir="auto">
@@ -309,6 +361,18 @@ export function App({ env }: { env: PanelEnv }) {
                     sentText={t.sealed}
                   />
                   {t.status === 'stopped' && <p className="dim">Stopped.</p>}
+                  {t.status !== 'streaming' && t.answerSealed.trim() && (
+                    <div className="ap-actions">
+                      <button type="button" className="ap-link" onClick={() => void copy(t)} aria-label="Copy the answer, with your real details">
+                        {copied === t.id ? 'Copied' : 'Copy'}
+                      </button>
+                      {t.status === 'stopped' && (
+                        <button type="button" className="ap-link" onClick={() => reuse(t)} disabled={busy}>
+                          Edit and retry
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               {!!t.flags?.length && (

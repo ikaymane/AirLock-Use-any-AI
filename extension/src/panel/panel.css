@@ -80,6 +80,8 @@ button { font: inherit; color: inherit; }
 .ap-btn:disabled { opacity: 0.4; cursor: default; }
 .ap-btn.ghost { background: transparent; color: var(--text); border-color: var(--line2); }
 .ap-link { background: none; border: 0; padding: 0 2px; color: var(--accent); cursor: pointer; }
+.ap-actions { display: flex; gap: 10px; margin-top: 2px; font-size: 12px; }
+.ap-actions .ap-link { padding: 2px 0; }
 .ap-flags { margin: 0; padding-left: 18px; color: var(--warn); font-size: 12px; }
 .ap-details { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; }
 .ap-details summary { cursor: pointer; color: var(--muted); }

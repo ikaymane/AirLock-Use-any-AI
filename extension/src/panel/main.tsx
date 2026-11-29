@@ -7,7 +7,7 @@ import { nanoStatus } from '../../../src/ai/availability';
 import { loadPolicy } from '../../../src/ui/policyStore';
 import { parseFileDrop, PORT_NAME } from '../protocol';
 import { SiteLink } from './link';
-import { Sessions } from './sessions';
+import { Sessions, sweepExpired } from './sessions';
 import { App } from './App';
 import './panel.css';
 
@@ -22,6 +22,8 @@ async function boot() {
   }
   const port = chrome.tabs.connect(who.tabId, { name: PORT_NAME, frameId: 0 });
   const link = new SiteLink(port as never);
+  // conversations idle past the TTL are shredded, even the ones never opened again
+  sweepExpired(localStorage);
   const sessions = new Sessions(link.cloud());
 
   // files dropped on the page arrive by postMessage, with a nonce only the content script knows

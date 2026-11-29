@@ -2,7 +2,7 @@
 // One vault per conversation: same fake inside a conversation, never shared between two.
 import { describe, expect, it } from 'vitest';
 import type { CloudPort } from '../../src/core/pipeline';
-import { Sessions, STORE_PREFIX, storeKey, wipeStorage } from '../src/panel/sessions';
+import { Sessions, STORE_PREFIX, storeKey, sweepExpired, wipeStorage } from '../src/panel/sessions';
 
 const cloud: CloudPort = { configured: () => true, model: 'site', chat: async (_h, s) => ({ text: `ok ${s}`, source: 'site' }) };
 const settings = { useNano: false, policy: null };
@@ -66,5 +66,19 @@ describe('per-conversation vaults', () => {
     expect(localStorage.getItem('unrelated')).toBe('keep');
     expect(s.current('chatgpt', 'conv-1aaaaa')).not.toBe(a);
     await wipeStorage(localStorage);
+  });
+
+  it('conversations idle past the TTL are swept, even if never opened again', () => {
+    const now = 1_800_000_000_000;
+    const hour = 3_600_000;
+    localStorage.setItem(storeKey('chatgpt', 'fresh-aaaa'), JSON.stringify({ savedAt: now - hour, blob: 'x' }));
+    localStorage.setItem(storeKey('claude', 'stale-aaaa'), JSON.stringify({ savedAt: now - 9 * hour, blob: 'x' }));
+    localStorage.setItem(storeKey('gemini', 'broken-aaa'), '{not json');
+    localStorage.setItem(storeKey('gemini', 'nodate-aaa'), JSON.stringify({ blob: 'x' }));
+    localStorage.setItem('unrelated', JSON.stringify({ savedAt: 0 }));
+    expect(sweepExpired(localStorage, now)).toBe(3);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith(STORE_PREFIX))).toEqual([storeKey('chatgpt', 'fresh-aaaa')]);
+    expect(localStorage.getItem('unrelated')).not.toBeNull();
+    localStorage.clear();
   });
 });
