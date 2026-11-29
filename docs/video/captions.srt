@@ -1,155 +1,115 @@
 1
-00:00:03,200 --> 00:00:04,448
-One line.
+00:00:00,120 --> 00:00:01,389
+See this little guy?
 
 2
-00:00:04,678 --> 00:00:08,322
-A name. A bank account. A diagnosis.
+00:00:01,439 --> 00:00:03,125
+He just ate a bank account.
 
 3
-00:00:12,100 --> 00:00:15,727
-You press enter, and it belongs to someone else.
+00:00:03,905 --> 00:00:04,765
+A name.
 
 4
-00:00:17,107 --> 00:00:19,936
-So companies do the only safe thing.
+00:00:04,785 --> 00:00:05,656
+A number.
 
 5
-00:00:21,207 --> 00:00:22,549
-They say no.
+00:00:05,676 --> 00:00:06,974
+A diagnosis.
 
 6
-00:00:26,207 --> 00:00:28,087
-There is another way out.
+00:00:06,994 --> 00:00:08,649
+You hit enter, and it's gone.
 
 7
-00:00:30,107 --> 00:00:31,617
-This is Airlock.
+00:00:08,739 --> 00:00:10,272
+So your company bans him.
 
 8
-00:00:36,707 --> 00:00:37,943
-On your device,
+00:00:10,622 --> 00:00:12,455
+Then somebody smaller showed up.
 
 9
-00:00:37,823 --> 00:00:41,886
-it finds what is private, and trades it for a double.
+00:00:14,172 --> 00:00:15,812
+(whispers) I'm gonna help you.
 
 10
-00:00:42,166 --> 00:00:45,035
-Name for name. Number for number.
+00:00:16,492 --> 00:00:17,309
+Move over!
 
 11
-00:00:45,315 --> 00:00:48,445
-The same kind of thing, belonging to no one.
+00:00:19,112 --> 00:00:20,167
+Airlock!
 
 12
-00:00:48,825 --> 00:00:51,870
-Only the doubles go through the outer door.
+00:00:20,297 --> 00:00:21,372
+Open!
 
 13
-00:00:53,407 --> 00:00:57,762
-The cloud does the thinking, on people who do not exist.
+00:00:22,317 --> 00:00:23,846
+Now watch his hands.
 
 14
-00:00:59,207 --> 00:01:03,302
-The answer comes home, and only then becomes real.
+00:00:27,667 --> 00:00:30,901
+Every secret gets a double. Right here, on your device.
 
 15
-00:01:07,507 --> 00:01:09,842
-It reads a file the way you do.
+00:00:30,931 --> 00:00:33,590
+Fake name. Fake number. Fake diagnosis.
 
 16
-00:01:10,607 --> 00:01:13,126
-A name under a black box.
+00:00:33,610 --> 00:00:35,256
+Only the doubles go out.
 
 17
-00:01:13,006 --> 00:01:15,621
-White text on white paper.
+00:00:35,856 --> 00:00:39,051
+The cloud thinks hard, about people who don't exist.
 
 18
-00:01:15,501 --> 00:01:17,157
-A hidden column.
+00:00:39,121 --> 00:00:42,693
+The answer flies home. And turns real, on your screen only.
 
 19
-00:01:18,207 --> 00:01:21,307
-If it is hidden from you, it stays hidden.
+00:00:43,343 --> 00:00:46,558
+Files? Same rule. If it's hidden from you, it stays hidden.
 
 20
-00:01:26,407 --> 00:01:29,235
-Data hides in other ways too.
+00:00:47,308 --> 00:00:49,946
+Secrets come in disguise. We tried thirty.
 
 21
-00:01:29,115 --> 00:01:29,981
-In code.
+00:00:49,966 --> 00:00:51,424
+Twenty-two got through.
 
 22
-00:01:29,861 --> 00:01:31,008
-In numbers.
+00:00:54,358 --> 00:00:55,377
+Now? None.
 
 23
-00:01:30,888 --> 00:01:32,969
-One letter at a time.
+00:00:56,027 --> 00:00:59,198
+Fifty-three attacks. The rules alone stopped fifty-two.
 
 24
-00:01:33,349 --> 00:01:37,444
-We tried thirty disguises. Twenty-two got through.
+00:00:59,728 --> 00:01:04,719
+Add Gemini Nano, and he goes from eighty percent of secrets found, to ninety-four.
 
 25
-00:01:38,407 --> 00:01:39,908
-Then, none did.
+00:01:04,869 --> 00:01:06,930
+What he still misses? We publish it.
 
 26
-00:01:43,307 --> 00:01:45,930
-We attacked it fifty-three ways.
+00:01:07,510 --> 00:01:13,249
+Firebase AI Logic runs both brains. Nano, on your device. Gemini, in the cloud.
 
 27
-00:01:45,810 --> 00:01:48,589
-The rules alone stopped fifty-two.
+00:01:13,349 --> 00:01:18,273
+Without Nano, the rules still guard you. And your real words never leave as plan B.
 
 28
-00:01:49,407 --> 00:01:52,145
-On documents we never tuned on,
+00:01:18,873 --> 00:01:21,362
+Use any AI. Keep every secret.
 
 29
-00:01:52,025 --> 00:01:59,408
-with Gemini Nano, it went from eighty percent of private values found, to ninety-four.
-
-30
-00:01:59,788 --> 00:02:02,269
-And we publish what it still misses.
-
-31
-00:02:04,849 --> 00:02:08,476
-Six of the seven steps never leave your machine.
-
-32
-00:02:09,049 --> 00:02:15,529
-Firebase AI Logic runs both sides: Gemini Nano on your device,
-
-33
-00:02:15,409 --> 00:02:17,580
-Gemini in the cloud.
-
-34
-00:02:17,960 --> 00:02:20,211
-With Nano, it sees further.
-
-35
-00:02:20,091 --> 00:02:22,895
-Without it, it still protects you.
-
-36
-00:02:22,775 --> 00:02:27,473
-And it never falls back to the cloud with your real words.
-
-37
-00:02:30,853 --> 00:02:32,416
-Use any AI.
-
-38
-00:02:33,253 --> 00:02:35,007
-Keep every secret.
-
-39
-00:02:36,053 --> 00:02:37,563
-This is Airlock.
+00:01:21,612 --> 00:01:22,340
+Airlock!
