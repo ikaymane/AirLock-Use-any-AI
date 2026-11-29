@@ -3,6 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { ADAPTERS, findAll, findFirst, missingParts, resolveSite } from '../src/sites';
 import { SiteDriver } from '../src/content/driver';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fixture } from './helpers';
 
 describe('site adapters', () => {
@@ -32,6 +34,26 @@ describe('site adapters', () => {
       });
     });
   }
+
+  describe('ChatGPT, newer transcript (live, Nov 2026)', () => {
+    const a = ADAPTERS[0];
+    const load = () => (document.body.innerHTML = readFileSync(join(import.meta.dirname, 'fixtures', 'chatgpt-2026.html'), 'utf8'));
+    it('finds the answer and reads only its text', () => {
+      load();
+      const replies = findAll<Element>(document, a.replies);
+      expect(replies).toHaveLength(1);
+      expect((new SiteDriver(document, a) as any).answerText(replies[0])).toBe('Hi! How can I help?');
+      expect(findFirst(document, a.streaming)).toBeNull();
+    });
+    it('an answer without data-message-complete is still streaming', () => {
+      load();
+      document.querySelector('#a1')!.removeAttribute('data-message-complete');
+      expect(findFirst(document, a.streaming)).not.toBeNull();
+    });
+    it('signed-out conversation ids (/uc/<id>)', () => {
+      expect(a.conversationId('/uc/6b0c49f9-95e4-83ea-a7b5-055da7063a6e')).toBe('6b0c49f9-95e4-83ea-a7b5-055da7063a6e');
+    });
+  });
 
   it('conversation ids come from the path, validated', () => {
     const [gpt, claude, gemini] = ADAPTERS;
