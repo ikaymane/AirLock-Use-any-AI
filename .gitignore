@@ -17,3 +17,4 @@ extension/dist/
 extension/dist-e2e/
 extension/e2e/shots/
 extension/e2e/video/
+extension/e2e/.live-profile/

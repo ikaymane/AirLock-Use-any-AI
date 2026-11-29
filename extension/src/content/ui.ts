@@ -80,6 +80,8 @@ export function mountUi(doc: Document, panelUrl: string, label: string): PageUi 
     setPaused: (p) => dot.classList.toggle('paused', p),
     connected: () => host.isConnected,
     notice(text, o = {}) {
+      // the open panel says the same thing itself: a second notice on the page would only cover it
+      if (open) return;
       const n = doc.createElement('div');
       n.className = 'notice' + (o.warn ? ' warn' : '');
       const p = doc.createElement('p');
