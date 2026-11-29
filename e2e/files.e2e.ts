@@ -105,3 +105,30 @@ test('an image in Arabic is painted over too', async ({ page, cloud }) => {
   expect(cloud.last()).not.toMatch(/كريم|التازي|سلمى|الوزاني|AB123456|0661234567/);
   await expect(page.locator('.cl-ai').last()).toContainText('كريم التازي');
 });
+
+test('Enter while a file is still being read sends the message with the file', async ({ page, cloud }) => {
+  test.setTimeout(120_000);
+  await openChat(page);
+  await box(page).fill('What is this?');
+  await page.locator('input[type=file]').setInputFiles('e2e/arabic-card.png');
+  await expect(page.locator('.cl-file[aria-busy=true]')).toBeVisible();
+  await box(page).press('Enter');
+  await expect(page.locator('.cl-live')).toContainText('Sends when the files are read');
+  expect(cloud.bodies).toEqual([]);
+  await answer(page);
+  expect(cloud.bodies).toHaveLength(1);
+  expect(cloud.bodies[0]).toContain('inlineData');
+});
+
+test('a message changed while its file is read is not sent by itself', async ({ page, cloud }) => {
+  test.setTimeout(120_000);
+  await openChat(page);
+  await box(page).fill('What is this?');
+  await page.locator('input[type=file]').setInputFiles('e2e/arabic-card.png');
+  await expect(page.locator('.cl-file[aria-busy=true]')).toBeVisible();
+  await box(page).press('Enter');
+  await box(page).fill('What is this, please?');
+  await expect(page.getByRole('list', { name: 'Attached images' }).locator('li')).toContainText('Redacted copy', { timeout: 90_000 });
+  await page.waitForTimeout(800);
+  expect(cloud.bodies).toEqual([]);
+});

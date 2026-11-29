@@ -85,6 +85,20 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   const [dragging, setDragging] = useState(false);
   const reading = p.reading.length > 0 || p.images.some((i) => i.status === 'reading');
   const canSend = (!!p.value.trim() || p.files.length > 0 || p.images.some((i) => i.status === 'ready')) && !reading && !p.streaming && !p.preparing && !p.disabledReason;
+  // Enter while a file is still being read: the message goes when it is. Not if one of them could not be read, or was
+  // removed, or the message was changed meanwhile.
+  const [soon, setSoon] = useState<number | null>(null);
+  const attached = p.files.length + p.reading.length + p.images.filter((i) => i.status !== 'error').length;
+  useEffect(() => {
+    if (soon === null) return;
+    if (attached < soon || !p.value.trim()) setSoon(null);
+    else if (attached > soon) setSoon(attached); // the next of several files
+    else if (canSend) {
+      setSoon(null);
+      p.onSend();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soon, attached, canSend, p.value]);
   const take = (list: FileList | null | undefined) => {
     const files = [...(list ?? [])];
     if (files.length) p.onAttach(files);
@@ -241,7 +255,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           data-gramm="false"
           data-gramm_editor="false"
           data-enable-grammarly="false"
-          onChange={(e) => p.onChange(e.target.value)}
+          onChange={(e) => (setSoon(null), p.onChange(e.target.value))}
           onPaste={(e) => {
             if (e.clipboardData.files.length) {
               e.preventDefault();
@@ -253,6 +267,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               e.preventDefault();
               if (p.stop) p.onProtect();
               else if (canSend) p.onSend();
+              else if (reading && p.value.trim() && !p.streaming && !p.preparing && !p.disabledReason) setSoon(attached);
             } else if (e.key === 'Escape' && p.streaming) {
               e.preventDefault();
               p.onStop();
@@ -283,7 +298,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               }}
             />
             <span className={`cl-placard cl-live ${p.shieldCount ? 'ok' : ''}`} title="Protected on this device before anything is sent">
-            {p.preparing ? p.busyNote : p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
+            {p.preparing ? p.busyNote : soon !== null ? 'Sends when the files are read' : p.shieldCount ? `${p.shieldCount} will be protected` : 'Protected on device'}
             </span>
           </div>
           <button

@@ -1,6 +1,7 @@
 // The Vault: swaps real values for realistic fakes ("seal") and back ("restore").
 // The real<->fake map lives only on this device. Restoring is deterministic string
 // mapping: no AI ever rewrites the answer, so nothing can be invented.
+import { rewritten } from './translit';
 import type { EntityType, Span } from '../types';
 import { FIRST_NAMES, LAST_NAMES, lookupFirstName, lookupLastName, escapeRe, type Culture, type Gender } from './detect/names';
 import { normalizeString } from './detect/normalize';
@@ -543,6 +544,16 @@ export class Vault {
         const f = stripAccents(e.fake.toLowerCase());
         if (f.length >= 4 && stripAccents(scan.toLowerCase()).includes(f) && !scan.includes(e.real)) unrestored.push(e.fake);
       }
+    }
+    // a person's stand-in in the other alphabet ("حمزة برادة" -> "Hamza Barrada"): only what was not swapped back
+    let left = '';
+    let pos = 0;
+    for (const p of plan) ((left += answer.slice(pos, p.start) + ' '.repeat(p.end - p.start)), (pos = p.end));
+    left += answer.slice(pos);
+    for (const [s, e] of linkRanges(answer)) left = left.slice(0, s) + ' '.repeat(e - s) + left.slice(e);
+    for (const e of entries) {
+      const r = e.type === 'PERSON' ? rewritten(e.fake, left) : null;
+      if (r && !entries.some((x) => x.real.includes(r))) unrestored.push(r);
     }
     return { text, restored, unrestored: [...new Set(unrestored)] };
   }

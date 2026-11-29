@@ -280,6 +280,8 @@ interface Reading {
   complete: boolean;
   /** Second reading, told what the first one found: what else could be personal? Null when not done. */
   second: NanoEntity[] | null;
+  /** The second reading, while it is being done in the background. */
+  later?: Promise<void>;
 }
 const CACHE_MAX = 400;
 const cache = new Map<string, Promise<Reading>>();
@@ -289,6 +291,8 @@ export const forgetNano = () => cache.clear();
 // their turn comes; a message being sent goes before files being read in the background, and interrupts them.
 let waiting = 0; // messages that want Nano now
 const wanted = new Map<string, number>(); // parts of the messages being sent: a background reading of one is not interrupted
+const typed = new Map<string, number>(); // the typed part of those: its second reading is not interrupted either
+const count = (m: Map<string, number>, k: string, n: number) => ((m.get(k) ?? 0) + n > 0 ? m.set(k, (m.get(k) ?? 0) + n) : m.delete(k));
 let busy = false;
 const queue: { go: () => void; background: boolean }[] = [];
 
@@ -310,13 +314,23 @@ function nextTurn() {
   else busy = false;
 }
 
+/** Something else that asks Nano (reading an image): one prompt at a time, or both are slow and time out. */
+export async function inNanoQueue<T>(run: () => Promise<T>): Promise<T> {
+  await turn(false);
+  try {
+    return await run();
+  } finally {
+    nextTurn();
+  }
+}
+
 async function askNow(chunk: string, o: { ignore?: string[]; timeoutMs?: number; background?: boolean; stale?: () => boolean }): ReturnType<typeof askNano> {
   const background = !!o.background;
   if (!background) waiting++;
   try {
     await turn(background);
     try {
-      return await askNano(chunk, background ? { ...o, giveWay: () => (waiting > 0 && !wanted.has(chunk.trim())) || !!o.stale?.() } : o);
+      return await askNano(chunk, background ? { ...o, giveWay: () => (waiting > 0 && !(o.ignore ? typed : wanted).has(chunk.trim())) || !!o.stale?.() } : o);
     } finally {
       nextTurn();
     }
@@ -330,12 +344,10 @@ function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean; s
   const known = cache.get(key);
   if (known) return known;
   const p = (async (): Promise<Reading> => {
-    const first = await askNow(chunk, o);
-    if (!o.background || !first.complete) return { ...first, second: null };
-    // in the background there is time for the second opinion too: sending then has nothing left to wait for
-    const ignore = [...new Set(first.entities.map((e) => String(e.text).trim()))].filter(Boolean);
-    const again = await askNow(chunk, { ...o, ignore }).catch(() => null);
-    return { ...first, second: again?.complete ? again.entities.filter((e) => !ignore.some((i) => i.toLowerCase() === String(e.text).trim().toLowerCase())) : null };
+    const reading: Reading = { ...(await askNow(chunk, o)), second: null };
+    // in the background there is time for a second opinion too; it never holds the first one back
+    if (o.background && reading.complete) reading.later = secondReading(chunk, reading, o);
+    return reading;
   })();
   cache.set(key, p);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
@@ -344,7 +356,13 @@ function askOnce(chunk: string, o: { timeoutMs?: number; background?: boolean; s
   return p;
 }
 
-const SECOND_MS = 15_000; // second readings asked while sending
+/** Told what the first reading found: what else could be personal? */
+async function secondReading(chunk: string, reading: Reading, o: { timeoutMs?: number; background?: boolean; stale?: () => boolean }): Promise<void> {
+  const known = [...new Set(reading.entities.map((e) => String(e.text).trim()))].filter(Boolean);
+  const again = await askNow(chunk, { ...o, ignore: known }).catch(() => null);
+  if (again?.complete) reading.second = again.entities.filter((e) => !known.some((k) => k.toLowerCase() === String(e.text).trim().toLowerCase()));
+}
+
 const KEEP_CUT_MS = 120_000; // a reading cut short twice is used again this long, then Nano is asked again
 const BUDGET_MS = 60_000; // all the prompts for one text (a long attached document)
 
@@ -368,8 +386,14 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
   let answered = 0;
   let read = 0; // to the end
   const chunks = nanoChunks(text);
-  const keys = opts.background || ignore.length ? [] : chunks.map((c) => c.chunk.trim());
-  for (const k of keys) wanted.set(k, (wanted.get(k) ?? 0) + 1);
+  const sending = !opts.background && !ignore.length;
+  const keys = sending ? chunks.map((c) => c.chunk.trim()) : [];
+  // what the user typed stands before the first file
+  const files = text.search(MARKER);
+  const own = sending && files >= 0 ? keys.filter((_, i) => chunks[i].off < files) : [];
+  for (const k of keys) count(wanted, k, 1);
+  for (const k of own) count(typed, k, 1);
+  if (sending) waiting++; // also while it waits for a reading begun in the background
   const seen: { off: number; chunk: string; found: Reading }[] = [];
   for (const { off, chunk } of chunks) {
     if (Date.now() > until || opts.stale?.()) break;
@@ -407,21 +431,22 @@ export async function detectNano(text: string, opts: { ignore?: string[]; timeou
       }
     }
   }
-  for (const k of keys) wanted.get(k)! > 1 ? wanted.set(k, wanted.get(k)! - 1) : wanted.delete(k);
-  if (!answered) return null;
-  const complete = read === chunks.length;
-  // Files were read twice in the background, the message only once: its second reading is asked here, or the gate
-  // would read every file again for it.
-  const secondUntil = Date.now() + SECOND_MS;
-  if (complete && keys.length > 1 && seen.some((x) => x.found.second))
-    for (const x of seen) {
-      if (x.found.second || Date.now() > secondUntil) continue;
-      const known = [...new Set(x.found.entities.map((e) => String(e.text).trim()))].filter(Boolean);
-      const again = await askNow(x.chunk, { ignore: known, timeoutMs: 8000 }).catch(() => null);
-      if (again?.complete) x.found = { ...x.found, second: again.entities.filter((e) => !known.some((i) => i.toLowerCase() === String(e.text).trim().toLowerCase())) };
+  if (sending) waiting--;
+  for (const k of keys) count(wanted, k, -1);
+  const complete = !!answered && read === chunks.length;
+  let second: Span[] | null = null;
+  if (complete && sending && files >= 0) {
+    // Files Nano has read to the end are not read again to be sent (like a long document): what a second reading in
+    // the background had time to find counts, and only the typed part is asked about now.
+    const mine = seen.slice(0, own.length);
+    for (const x of mine) {
+      if (!x.found.second) await x.found.later; // begun while it was typed
+      if (!x.found.second) await secondReading(x.chunk, x.found, { timeoutMs: 8000 });
     }
-  const second = complete && seen.every((x) => x.found.second) ? seen.flatMap((x) => nanoSpans(x.chunk, x.found.second!, { offset: x.off })) : null;
-  return { spans, complete, second };
+    if (mine.every((x) => x.found.second)) second = seen.flatMap((x) => nanoSpans(x.chunk, x.found.second ?? [], { offset: x.off }));
+  } else if (complete && seen.every((x) => x.found.second)) second = seen.flatMap((x) => nanoSpans(x.chunk, x.found.second!, { offset: x.off }));
+  for (const k of own) count(typed, k, -1);
+  return answered ? { spans, complete, second } : null;
 }
 
 /** Nano's JSON, even wrapped in a ```json fence or a sentence; anything unreadable throws (rules tier carries on). */

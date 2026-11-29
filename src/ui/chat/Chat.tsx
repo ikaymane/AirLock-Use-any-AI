@@ -9,7 +9,7 @@ import { detectSync } from '../../core/detect';
 import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
 import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage, warmLocal } from '../../ai/models';
 import { nanoImageStatus, nanoStatus, type NanoStatus } from '../../ai/availability';
-import { detectNano, forgetNano } from '../../core/detect/nano';
+import { detectNano, forgetNano, inNanoQueue } from '../../core/detect/nano';
 import { redactImage } from '../../core/image';
 import { imageProblem, isImage, outboundImages, withImageText, type ImageAttachment } from './images';
 import type { EntityType, Prepared } from '../../types';
@@ -295,9 +295,11 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }
     if (nanoImages) {
       patchImage(img.id, { step: 'Gemini Nano is reading it on this device' });
-      nanoText = await localReadImage(img.file).catch(() => undefined);
+      nanoText = await inNanoQueue(() => localReadImage(img.file)).catch(() => undefined);
     }
     if (!red && !nanoText) return patchImage(img.id, { status: 'error', step: undefined, error: `Could not read this image on the device${ocrError ? ` (${ocrError})` : ''}. Nothing was sent.` });
+    // what the image says is checked from now on too, not only once the message is sent
+    if (useNano && nanoText) void detectNano(withImageText('', [{ ...img, status: 'ready', mode: 'text', red, nanoText }]), { budgetMs: 120_000, background: true }).catch(() => {});
     // the image never leaves when Nano could read it; otherwise the painted-over copy is the default
     patchImage(img.id, { status: 'ready', step: undefined, red, nanoText, mode: nanoText || !red ? 'text' : 'image' });
   };

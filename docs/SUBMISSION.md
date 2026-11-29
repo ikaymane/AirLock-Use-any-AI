@@ -54,7 +54,7 @@ Hosting is Firebase Hosting with a strict CSP.
 - Measured on documents we never tuned on: **81.8 %** of private values found by the rules alone on 2,843 held-out documents from five public sets (47.6 % before), and **80.3 % to 94.4 %** with Gemini Nano on a held-out sample of 180 documents (one laptop, one Chrome; three runs gave 92.8, 94.4 and 94.9 %).
 - **52 of our 53 attacks** stopped by the rules alone; the one that passes is shown in the app.
 - 30 disguises of the same data: 22 were readable at first, none now.
-- 540 tests when the public datasets and real Office files are present, and 31 screen tests that drive the real app in a browser (29 Nov 2026).
+- 558 tests when the public datasets and real Office files are present, and 33 screen tests that drive the real app in a browser (29 Nov 2026).
 - We publish what it misses: `docs/EVAL.md`, `BENCHMARK.md`.
 
 ## What we learned

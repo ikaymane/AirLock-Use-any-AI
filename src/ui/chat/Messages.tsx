@@ -186,7 +186,7 @@ export function AssistantMessage({ turn, vault, onRetry, fresh }: { turn: ChatTu
                 {f.kind === 'link'
                   ? 'Link added by the AI. Check it before opening.'
                   : f.kind === 'unrestored'
-                    ? 'A detail came back reworded and could not be restored. Double-check it.'
+                    ? `“${f.text.slice(0, 60)}” is a stand-in the AI reworded: it could not be swapped back. Double-check it.`
                     : f.kind === 'hidden'
                       ? 'Hidden characters were removed from this answer.'
                       : f.kind === 'secret'

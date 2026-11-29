@@ -96,9 +96,15 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
   surname ("Ulbett", in a pair whose surname was already sealed), without a warning. Reading took 102 s.
   The gate now asks about an unknown capitalised word beside a one-word twin, in both orders. On the held-out half it
   newly asked about 29 of 2,843 documents: 29 real half-names caught, for 59 needless suggestions.
-- **Sending right after attaching.** The three sample files, Enter pressed 0.7 s after attaching, in a visible window:
-  the request left after 58 s at first, 33 s now (one run each). Sending used to interrupt the reading of the very
-  files it needed, then read every file again for the second opinion. A short message without files: 2.5 s.
+- **Sending right after attaching.** In a visible window, one run each, time from Enter to the request: the three
+  sample files with Enter about a second after attaching, 58 s at first, 27 s now; the same files and an image, as
+  soon as the image is ready, 59 s at first (50 s after attaching), 24 s now (18 s after attaching); after a pause,
+  1.4 s. Sending used to interrupt the reading of the files it needed and to read every file a second time; a file
+  Nano has read to the end is no longer read again to be sent, as was already the case for long documents.
+  What is left is Nano's first reading of each file.
+- **Tried and dropped.** Taking the emails, phones and accounts the rules seal out of the text Nano reads: on 180 tune
+  documents, 7% less time, but 326 of 350 values against 332. Hiding known values from the second reading: Nano lists
+  the marks instead.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total
   row and the direction, not the decimals. One machine, one Chrome version. The filters were improved between
   the two runs on tune documents, ordinary prompts and our own test files, never on held-out ones.
