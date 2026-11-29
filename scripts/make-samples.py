@@ -23,7 +23,7 @@ def contract():
     c.setFont('Helvetica', 12)
     y = h - 140
     for line in [
-        'Between Atelier Norddal, 14 rue des Tilleuls, 35000 Rennes, and the client below.',
+        'Supplier: Atelier Norddal. Address: 14 rue des Tilleuls, 35000 Rennes.',
         'Client: Salma Ouazzani, phone +212 661 23 45 67, salma.ouazzani@example.org',
         'Payment to IBAN MA64 0115 1900 0001 2050 0053 4921 within 30 days.',
     ]:
