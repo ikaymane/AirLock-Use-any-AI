@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "vitest run src/bench",
+    "e2e": "playwright test -c e2e",
     "build:ext": "node scripts/copy-ocr.mjs && tsc -p extension/tsconfig.json && vite build -c extension/vite.config.ts && vite build -c extension/vite.content.config.ts && node extension/scripts/check-dist.mjs",
     "test:ext": "vitest run extension",
     "e2e:ext": "node scripts/copy-ocr.mjs && node extension/e2e/run.mjs",
@@ -28,6 +29,8 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@tesseract.js-data/ara": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/fra": "^1.0.0",
     "@types/chrome": "^0.3.9",

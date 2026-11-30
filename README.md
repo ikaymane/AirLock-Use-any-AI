@@ -166,6 +166,8 @@ Chrome desktop 139 or newer, about 22 GB of free disk, and a GPU with more than 
 ```bash
 npm test             # unit tests, red team, invariants
 npm run bench        # regenerates BENCHMARK.md
+npx playwright install chromium --only-shell   # once
+npm run e2e          # screen tests: the real app in a browser, the cloud mocked
 ```
 
 ### Three files to try
@@ -202,9 +204,10 @@ Tests enforce that only `models.ts` may create a model, that nothing calls Chrom
 - The gate can only stop what some detector sees. That is why you can read what left, every time, and why the attack score is published with its leak.
 - Names in free text with no cue and no known first name are the main miss without Nano.
 - If the cloud model reshapes a twin, it cannot be put back. Airlock tells you instead of guessing.
-- An illness is swapped too, so advice about the illness itself will be about another one.
-- Printed text only in images: no faces, signatures or handwriting; OCR in English and French.
+- An illness is swapped too, so advice about it would be about another one. ChatLock says so before sending, and **Keep it** sends that illness as written (names and numbers stay sealed).
+- Printed text only in images: no faces, signatures or handwriting; OCR in English, French and Arabic. An Arabic name with no known first name, title or label is missed.
 - In Word and OpenDocument, a paragraph a drawn shape *could* cover is left out; only a PDF says exactly what is covered.
+- Nano's answers change from run to run: 92.8, 94.4 and 94.9 % in three runs on the same sample, all in [EVAL](docs/EVAL.md#rules--gemini-nano-chrome).
 - Nano through the SDK opens a session per prompt: about 0.8 s more than a warm one on the test laptop.
 - Receipts are kept on the device. For hard proof, compare `outboundSha256` with your network logs.
 

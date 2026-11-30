@@ -171,6 +171,11 @@ function detectNamesRaw(text: string): Span[] {
     push(m.index!, `${m[0]} ${m[3]}`, 0.7);
   }
 
+  // 8) Arabic script has no capitals: a surname is known by its shape ("الوزاني", "بن جلون"), a whole name by its title or label
+  for (const m of text.matchAll(AR_FULL)) push(m.index!, m[0], 0.8);
+  for (const m of text.matchAll(AR_TITLED)) if (!AR_ROLE.test(m[1])) push(m.index! + m[0].length - m[1].length, m[1], 0.75);
+  for (const m of text.matchAll(AR_LABELLED)) push(m.index! + m[0].length - m[1].length, m[1], 0.8);
+
   // 5) lowercase known names ("tell rachid that..."), chat style. Skipped when the name is also a word.
   for (const m of text.matchAll(/(?<![\p{L}])[a-zà-öø-ÿ][a-zà-öø-ÿ'’-]{3,}(?![\p{L}])/gu)) {
     const w = m[0].toLowerCase();
@@ -179,6 +184,14 @@ function detectNamesRaw(text: string): Span[] {
   }
   return out;
 }
+
+const AR_WORD = '[\u0621-\u064a]{3,14}';
+const AR_SURNAME = `(?:(?:بن|ابن|بنت|آيت|أيت) ${AR_WORD}|(?!(?:الثاني|الماضي|الحالي|التالي|اليومي|السنوي|الشهري)(?![\\p{L}]))ال[\u0621-\u064a]{2,12}ي)(?![\\p{L}])`;
+const AR_FULL = new RegExp(`(?<![\\p{L}])(?:${[...FIRST_NAMES.AR.m, ...FIRST_NAMES.AR.f].sort(byLen).map(escapeRe).join('|')}) ${AR_SURNAME}`, 'gu');
+const AR_TITLED = new RegExp(`(?<![\\p{L}])(?:السيد|السيدة|الآنسة|الدكتور|الدكتورة|الأستاذ|الأستاذة) ((?:(?!ال)${AR_WORD}(?![\\p{L}])(?: ${AR_SURNAME})?|${AR_SURNAME}))`, 'gu');
+const AR_LABELLED = new RegExp(`(?<![\\p{L}])(?:الاسم|الإسم)(?: (?:الكامل|العائلي|الشخصي))?[ ]?:[ ]?(${AR_WORD}(?: ${AR_WORD}){0,2})(?![\\p{L}])`, 'gu');
+/** "Mr President", "Mr Director": a role, no one's name. */
+const AR_ROLE = /^(?:رئيس|رئيسة|مدير|مديرة|وزير|وزيرة|نائب|عميد|قائد|والي|عامل|وكيل|كاتب|كاتبة|ممثل|سفير|قاضي)(?![\p{L}])/u;
 
 const NOT_A_NAME = new Set([
   'The', 'This', 'That', 'These', 'Those', 'Our', 'Your', 'New', 'Old', 'North', 'South', 'East', 'West', 'Saint', 'San', 'Los', 'Las', 'Monday', 'Tuesday',
@@ -201,6 +214,37 @@ export function suggestNamePairs(text: string): Span[] {
     const value = `${m[1]} ${m[2]}`;
     out.push({ start: m.index!, end: m.index! + value.length, type: 'PERSON', value, source: 'rule', confidence: 0.4 });
   }
+  return out;
+}
+
+// Capitalised words that often stand right before or after a name without being part of it: the first word of a
+// sentence ("Yesterday Nadia called"), a request ("Invite Karim"), a role, a nationality, a channel.
+const BESIDE_A_NAME = new Set(
+  ('additional acceptance beneficiary beneficiaries clearing conversion emergency frau herr insured insurance interview participants personal procedures program programme property provider rate recruitment settlement source trade various about above according accept add additionally address adjust after again agree albeit alert allow along already also although always analyse analyze and another answer any apologise apologize apply approve around arrange as ask assign assist assume at attach authorize await because before begin behind below beside besides between beyond book both bring brief build but buy by call can cancel carefully cc certify change chat check choose clearly close coach collect come compare complete compose concerning confirm connect consider contact continue convince could create currently deal dear debit deduct delete deliver deny describe despite did direct discuss dismiss do does double draft during each earlier edit email emails encourage enter escalate even evaluate eventually every everyone examine except excuse explain extend fetch file fill finally find fire first follow following for formally former forward from fully further generate get give given giving grant greet guide had hand has have having hello help her here hers hey hi hire his hopefully how however identify if imagine immediately in include indeed inform inside instead instruct introduce invite is issue it its join just keep kindly last later lastly lead learn leave let like likely list listen locate look mail make manage many may maybe meanwhile meet mention message might monitor more moreover move must name named naturally near nearly need never nevertheless new next no none nor not note notify now obtain obviously of off offer officially often on once only onto open or order organise organize other our out outside over page pay per perhaps phone pick place plan please post prepare present previously print proceed process promote propose protect provide put question quickly quote raise rather reach read really recall receive recently recommend record refer regarding register reject remember remind remove repeat replace reply report request reschedule respond result return review revise rewrite save say schedule search second secondly see seek select send separately serve set several shall share she should show sign signed similarly simply since so some sometimes soon speak specifically start state still stop store submit suggest summarise summarize support suppose surely tell text than thank thanks that the their them then there therefore these they thirdly this those though through throughout thus till to today together tomorrow tonight too towards track transfer translate treat trust try turn under unless unlike until up update upon urgently use used using usually verify very via visit wait warn was watch we welcome well were what whatever when whenever where whereas wherever whether which while who whom whose why will wire wish with within without wonder work would write yes yesterday yet you your ' +
+    'accountant actor actress admin administrator adviser advisor agent aide analyst architect artist assistant associate attorney auditor aunt author baby banker baron bishop board boy brother cadet candidate captain cardinal cashier chairman chairperson chairwoman chancellor chef chief citizen claimant clerk coach colleague colonel commissioner consultant contractor coordinator corporal councillor counsel counsellor cousin customer dad daddy daughter dean defendant delegate dentist deputy designer detective developer director doctor driver duchess duke editor emperor engineer estate executive father fellow founder friend general gentleman girl governor grandma grandpa granny guest head headmaster heir host husband inmate inspector instructor intern inventor investor janitor journalist judge justice king lady landlord lawyer leader lecturer lieutenant lord madam maestro major manager marshal master mate mayor mentor midwife minister miss mom mother mum nephew niece nurse officer operator owner painter partner pastor patient patron pharmacist physician pilot plaintiff player poet pope premier president priest prince princess principal professor programmer prosecutor queen rabbi ranger receptionist rector registrar rep representative reverend saint saints scientist secretary senator sergeant sheriff singer sir sister solicitor son spouse student superintendent supervisor surgeon teacher technician tenant therapist trader trainee trainer treasurer trustee tutor uncle user veteran vicar victim visitor volunteer waiter waitress widow wife witness writer ' +
+    'african algerian american arab arabic argentine asian australian austrian belgian brazilian british bulgarian canadian chinese christian croatian cuban czech danish dutch egyptian english european finnish french german greek hungarian indian indonesian iranian iraqi irish islamic israeli italian japanese jewish korean latin lebanese mexican moroccan muslim nigerian norwegian pakistani persian polish portuguese roman romanian russian scottish serbian spanish swedish swiss syrian thai tunisian turkish ukrainian vietnamese welsh ' +
+    'january february march april june july august september october november december monday tuesday wednesday thursday friday saturday sunday spring summer autumn winter morning afternoon evening night week weekend month year ' +
+    'north south east west northern southern eastern western central avenue boulevard bridge building castle center centre church city college county court drive floor forest garden hall highway hill house island lake lane library mount mountain museum office palace park place plaza port river road room school square station street theatre theater tower town university valley village ' +
+    'amount appendix article award bill birth bonus case chapter character class clause client code comment company conclusion contact contract date day death deposit details diagnosis document dr email employee employer event exhibit expenses fax figure file film final form grade group history hotline id income invoice item job label letter level line loan location medication memo mobile mode mr mrs ms no notes number occupation option order page paragraph part password payment person phase phone photo point policy position price profile project proof question rating reason receipt recipient record ref reference relation report result role round salary sample scene score section sender series session shift signature site skype speaker stage status step story subject symptoms table team tel telephone term terms test ticket time title topic total transaction treatment type unit url username value version video view visit volume vs website whatsapp winner ' +
+    'afin ainsi alors annule annuler appelle appeler apporte après assure au aucun aujourd aussi autre aux avant avec avez avertir bien bienvenue bonjour bonsoir bravo car ce cela celle celui cependant certes ces cet cette chaque cher chère chers chez ci comme comment compare compléter concernant confirme confirmer consulte contacte contacter contre corrige crée créer dans de demain demande demander depuis des désormais dès détaille deux devant dis dit donc donne donner dont du durant écris écrire écrivez elle elles en encore enfin ensuite entre envers envoie envoyer envoyez est et êtes eux explique faire fais faites félicite génère grâce hier ici il ils indique informe informer invite inviter jamais je joindre la laisse le les leur lors lorsque lui ma madame mademoiselle maintenant mais malgré me merci mes met moi mon monsieur ne ni nos notre nous on or ou où oui paie par parce parle parler pas pendant personne peu peut peux plus pour pourquoi pouvez préviens prépare prépares présente puis puisque qu quand que quel quelle quels qui quoi rappelle rappeler rédige rédiger relance remercie remplace réponds répondre répondez résume résumer sa salut sans sauf se selon ses si signe son sous souvent suite sur ta tes toi ton toujours tous tout traduis traduire transfère très trop trouve tu un une vérifie vers veuillez vire voici voilà vos votre vous ' +
+    'avocat avocate cabinet capitaine chauffeur chef cheffe client cliente comptable conseiller conseillère cousin cousine demandeur directeur directrice docteur élève employé employée enfant épouse époux étudiant fille fils frère garçon gérant gérante grand infirmier infirmière ingénieur juge locataire maire maître mari mère ministre notaire oncle patient patiente père préfet président présidente professeur propriétaire responsable saint sainte salarié salariée sergent sœur stagiaire tante témoin titulaire ' +
+    'lundi mardi mercredi jeudi vendredi samedi dimanche janvier février mars avril mai juin juillet août septembre octobre novembre décembre adresse âge date dossier facture montant naissance nom numéro objet prénom référence rue service société téléphone total').split(' '),
+);
+
+/** A word that stands beside names without being part of them. */
+export const isBesideName = (w: string) => BESIDE_A_NAME.has(w.toLowerCase());
+
+/**
+ * Soft signal for the gate: an unknown capitalised word right beside a one-word fake name ("Ulbett <twin>"). One half of
+ * a name was known and sealed, the other half was not: it could leave. `at` is where that fake stands in the text.
+ */
+export function unknownHalf(text: string, at: [number, number], ordinary: (w: string) => boolean): { start: number; end: number; word: string }[] {
+  const out: { start: number; end: number; word: string }[] = [];
+  const usual = (w: string) => BESIDE_A_NAME.has(w.toLowerCase()) || NOT_A_NAME.has(w) || STOP.has(w) || ordinary(w);
+  const before = /(?<![\p{L}\p{N}'’@._/-])(\p{Lu}\p{Ll}{2,}(?:-\p{Lu}\p{Ll}{2,})?) $/u.exec(text.slice(Math.max(0, at[0] - 45), at[0]));
+  if (before && !usual(before[1])) out.push({ start: at[0] - before[1].length - 1, end: at[1], word: before[1] });
+  const after = /^ (\p{Lu}\p{Ll}{2,}(?:-\p{Lu}\p{Ll}{2,})?)(?![\p{L}\p{N}@_/]|[.'’-]\p{L})/u.exec(text.slice(at[1], at[1] + 45));
+  if (after && !usual(after[1])) out.push({ start: at[0], end: at[1] + after[0].length, word: after[1] });
   return out;
 }
 

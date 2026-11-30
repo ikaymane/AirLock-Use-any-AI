@@ -43,7 +43,7 @@ Hosting is Firebase Hosting with a strict CSP.
 
 ## Challenges we ran into
 
-- **The "on device" mode that calls the cloud.** In `@firebase/ai` 3.1, when the browser has no Prompt API, the SDK builds no on-device adapter and calls the cloud even in `ONLY_ON_DEVICE` mode. We found it by reading the SDK, proved it with a test, and added three locks of our own.
+- **The "on device" mode that calls the cloud.** In `@firebase/ai` 3.1, when the browser has no Prompt API, the SDK builds no on-device adapter and calls the cloud even in `ONLY_ON_DEVICE` mode. We found it by reading the SDK, proved it with a test, and added three locks of our own. (It is also a public issue of the SDK, firebase-js-sdk 10635.)
 - **Stopping Nano.** A stuck prompt blocked every later one for minutes. The stop button exists: an abort signal in `promptOptions`.
 - **Nano fails quietly.** For a while it answered in prose, our parser gave up, and the app fell back to rules without anyone noticing. Now the schema is enforced while it writes, and cut answers keep what was already there.
 - **A paste that froze the tab for 74 seconds.** Every pattern is linear now, and every bomb is a test.
@@ -51,10 +51,10 @@ Hosting is Firebase Hosting with a strict CSP.
 
 ## Accomplishments that we're proud of
 
-- Measured on documents we never tuned on: **81.8 %** of private values found by the rules alone on 2,843 held-out documents from five public sets (47.6 % before), and **80.3 % to 94.4 %** with Gemini Nano on a held-out sample of 180 documents (one laptop, one Chrome; results vary a little from run to run).
+- Measured on documents we never tuned on: **81.8 %** of private values found by the rules alone on 2,843 held-out documents from five public sets (47.6 % before), and **80.3 % to 94.4 %** with Gemini Nano on a held-out sample of 180 documents (one laptop, one Chrome; three runs gave 92.8, 94.4 and 94.9 %).
 - **52 of our 53 attacks** stopped by the rules alone; the one that passes is shown in the app.
 - 30 disguises of the same data: 22 were readable at first, none now.
-- 475 tests when the public datasets and real Office files are present. **CHECK (run `npx vitest run` once more before pasting the number)**
+- 572 tests when the public datasets and real Office files are present, and 33 screen tests that drive the real app in a browser (29 Nov 2026).
 - We publish what it misses: `docs/EVAL.md`, `BENCHMARK.md`.
 
 ## What we learned
@@ -63,11 +63,11 @@ A privacy promise cannot rest on somebody else's flag. A graceful fallback can h
 
 ## What's next
 
-A Chrome extension with its own composer, so that the site you are on never holds a real value; asking about a lone first name next to a twin surname; a policy console for companies; Arabic OCR.
+A Chrome extension with its own composer, so that the site you are on never holds a real value; an Android app; a policy console for companies.
 
 ## Built with
 
-TypeScript, React, Vite, Firebase AI Logic, Gemini Nano (Chrome built-in AI), Gemini, Firebase App Check, reCAPTCHA Enterprise, Firebase Hosting, pdf.js, tesseract.js, Web Crypto, Vitest
+TypeScript, React, Vite, Firebase AI Logic, Gemini Nano (Chrome built-in AI), Gemini, Firebase App Check, reCAPTCHA Enterprise, Firebase Hosting, pdf.js, tesseract.js, Web Crypto, Vitest, Playwright
 
 ## What was built during the submission period, and earlier work
 

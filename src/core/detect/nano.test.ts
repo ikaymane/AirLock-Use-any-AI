@@ -92,6 +92,24 @@ describe('Gemini Nano items that protect no one are dropped', () => {
     expect(vals(q, q, 'ORG')).toEqual([]);
     expect(vals(`Hello. ${q}`, q, 'OTHER')).toEqual([]);
   });
+  it('a part of the request, and how it begins, are not names', () => {
+    const ask = 'Now write the same list in Arabic, with every name spelled in Arabic letters only. No emails.';
+    expect(vals(ask, 'Now', 'PERSON')).toEqual([]);
+    for (const type of ['PERSON', 'ORG', 'OTHER']) expect(vals(ask, ask.slice(14), type)).toEqual([]);
+    expect(vals(ask, ask, 'PERSON')).toEqual([]);
+    for (const x of ['Good.', 'Next,', 'Nothing else.']) expect(vals('Good. Next, list the dates in order. Nothing else.', x, 'ORG')).toEqual(x === 'Nothing else.' ? ['ORG:Nothing else.'] : []);
+    const two = 'Donne-moi deux versions : une polie, une ferme. Moins de 80 mots chacune.';
+    expect(vals(two, two, 'OTHER')).toEqual([]);
+    expect(vals('Write a reminder for an unpaid invoice.', 'an unpaid invoice', 'OTHER')).toEqual([]);
+    expect(vals('Compare les deux contrats', 'les deux contrats', 'OTHER')).toEqual([]);
+  });
+  it('but a name, a shop or a number in such a part is kept', () => {
+    const ask = 'Now write the same letter to Zorvan, with the date of the visit and no emails.';
+    expect(vals(ask, ask.slice(14), 'OTHER')).toEqual(['ORG:Zorvan']);
+    expect(vals('ask Zorvan and the others to send it to me by then', 'Zorvan and the others to send it to me by then', 'OTHER')).toEqual(['ORG:Zorvan']);
+    expect(vals('She works at Next in Leeds', 'Next', 'ORG')).toEqual(['ORG:Next']);
+    for (const x of ['my code is 4821', 'the door code of the office is 123 and the']) expect(vals(x, x, 'OTHER')).toHaveLength(1);
+  });
   it('but anything that could hold a name, a number, a secret or another script is kept', () => {
     expect(vals('is Zorvan still my client', 'is Zorvan still my client', 'OTHER')).toEqual(['ORG:Zorvan']);
     expect(vals('Comment calculer la TVA ?', 'Comment calculer la TVA ?', 'OTHER')).toEqual([]);

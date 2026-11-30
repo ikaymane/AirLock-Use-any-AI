@@ -9,7 +9,7 @@ import { runGate } from './gate';
 import { checkAnswer } from './answerCheck';
 import { sealReceipt, sha256 } from './receipt';
 import { destroyKey, getSigner, openJSON, sealJSON } from './secureStore';
-import { stripInvisible } from './detect/normalize';
+import { cleanAnswer, stripHidden } from './detect/normalize';
 
 export type SealedImage = OutboundImage;
 
@@ -33,6 +33,8 @@ export interface SessionOptions {
 export interface Settings {
   useNano: boolean;
   policy: PolicyPack | null;
+  /** Illnesses the user chose to send as they are (the answer is then about the right one). HEALTH values only. */
+  keepHealth?: string[];
 }
 
 interface Queued {
@@ -48,6 +50,13 @@ export const IDLE_TTL_MS = 8 * 60 * 60 * 1000;
 const outbound = (p: Prepared) => p.sealed + (p.images ?? []).map((i, k) => `\n[image-${k + 1}: ${i.mime}, sha256 ${i.sha256}]`).join('');
 
 const LONG_TEXT = 6000; // characters
+
+/** Wipe the stored dashboard session and its key, whether or not the dashboard is open ("Forget everything"). */
+export async function forgetStoredSession(): Promise<void> {
+  localStorage.removeItem(STORE);
+  localStorage.removeItem(LEGACY_STORE);
+  await destroyKey();
+}
 
 export class AirlockSession {
   vault = new Vault();
@@ -77,7 +86,7 @@ export class AirlockSession {
   async prepare(input: string, settings: Settings, manual: { start: number; end: number; type?: EntityType }[] = [], images: OutboundImage[] = []): Promise<Prepared> {
     const events: RouterEvent[] = [];
     let t = performance.now();
-    const { spans, tier, second } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored });
+    const { spans, tier, second } = await detect(input, { useNano: settings.useNano, policy: settings.policy, manual, ignored: this.ignored, keepHealth: settings.keepHealth });
     events.push({
       step: 'inspect',
       where: 'device',
@@ -91,14 +100,17 @@ export class AirlockSession {
     });
 
     t = performance.now();
-    const { sealed, used } = this.vault.seal(input, spans);
+    const { sealed: whole, used } = this.vault.seal(input, spans, settings.keepHealth);
+    // characters nobody sees go here, not on the way out: the gate, the receipt and the screen then hold exactly the
+    // text that leaves (models.ts strips again, which changes nothing)
+    const sealed = stripHidden(whole);
     events.push({ step: 'seal', where: 'device', ms: performance.now() - t, reason: `${used.length} value(s) swapped for realistic fakes; real↔fake map stays in this browser` });
 
     t = performance.now();
     // Nano's second opinion (soft: suggestions) is for messages. A long document it has just read in full is
     // not read again: both locks still run on all of it.
     const readInFull = tier === 'rules+nano' && input.length > LONG_TEXT;
-    const gate = await runGate(sealed, this.vault, { ...settings, useNano: settings.useNano && !readInFull, ignored: this.ignored, second });
+    const gate = await runGate(sealed, this.vault, { ...settings, useNano: settings.useNano && !readInFull, ignored: this.ignored, second, keep: settings.keepHealth });
     // the image gate ran when each image was redacted (re-read of the painted copy): it joins this one
     if (images.length) {
       const left = images.flatMap((i) => i.leftover);
@@ -151,7 +163,7 @@ export class AirlockSession {
     try {
       ({ text: answerSealed, source } =
         this.cloud.stream && opts.onText
-          ? await this.cloud.stream(this.history, p.sealed, (soFar) => opts.onText!(stripInvisible((streamed = soFar))), opts.signal, p.images)
+          ? await this.cloud.stream(this.history, p.sealed, (soFar) => opts.onText!(cleanAnswer((streamed = soFar))), opts.signal, p.images)
           : await this.cloud.chat(this.history, p.sealed, p.images));
       if (opts.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
     } catch (e) {
@@ -162,7 +174,7 @@ export class AirlockSession {
       // Stop with a partial answer keeps it, like any chat app: it becomes part of the conversation.
       stopped = true;
       // keep only what was safe to show: a stop in the middle of a fake must not keep half of it
-      const clean = stripInvisible(streamed);
+      const clean = this.vault.mend(cleanAnswer(streamed));
       answerSealed = clean.slice(0, this.vault.streamCut(clean));
       source = 'in_cloud';
     }
@@ -181,7 +193,7 @@ export class AirlockSession {
     t = performance.now();
     // invisible characters go BEFORE restoring: one hidden char inside a fake would otherwise defeat
     // both the restore and the "came back altered" check (the check below still sees the raw answer)
-    const { text: answer, restored, unrestored } = this.vault.restore(stripInvisible(answerSealed));
+    const { text: answer, restored, unrestored } = this.vault.restore(this.vault.mend(cleanAnswer(answerSealed)));
     events.push({ step: 'restore', where: 'device', ms: performance.now() - t, reason: `${restored} placeholder(s) swapped back to real data, deterministically (no AI rewrite)` });
 
     t = performance.now();

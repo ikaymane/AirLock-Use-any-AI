@@ -39,6 +39,10 @@ Companies and special categories (religion, politics, health status words…) ar
 | wikineural (real text) | 31.1% → **64.9%** | 1.9 → 2.7 | 0 → 0 |
 | **All, 2,843 held-out docs** | **47.6% → 81.8%** | 4.1 → 6.5 | 191 → 3 |
 
+Run again on 29 Nov 2026 after the last fixes (names beside a twin, Arabic names, HTML files, amounts): 81.9%
+(6,762 of 8,254) and 1,608 false positives, both the same as just before them. The table is the
+older run. Twins are drawn at random, so one or two values and the gate count move from run to run.
+
 The tune half moved the same way (46.1% → 81.1%), so the gains carry over to unseen documents.
 
 *Round-trip error*: sealing then restoring does not give back exactly the user's text. The "before"
@@ -69,6 +73,11 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
   (`ONLY_ON_DEVICE`): 180 documents, no failed prompt, 5 answers cut short, median 2.6 s per document, no network
   request during the run. The run before it, when `models.ts` called Chrome's Prompt API directly, gave 357 of
   376 (94.9%) and 133 of 140 names; two values of difference is within what Nano changes from one run to the next.
+- **A third run, and a lower one.** Run again the same evening after the last fixes: 349 of 376 (92.8%), 128 of 140
+  names, 160 false positives (17.8 /1k words); one prompt timed out (Nano was starting) and 10 answers were cut short.
+  The same answers scored with the code before the fixes give 349 and 162: the fixes did not move it, Nano did. Two
+  small filters came after this run and are not in it (a day without a year; "List every person" taken for a name). Take
+  the three runs together: **92.8% to 94.9%**. No value protected by the rules alone was exposed in any of them.
 - **Cost of going through the SDK.** It opens a new Chrome session for every prompt. Measured on one short
   message (6 prompts each way): first word after 0.9 s, against 0.12 s when a warm session was cloned; about
   0.8 s more per prompt.
@@ -85,6 +94,26 @@ app's own prompt, schema and time limits (`scripts/nano-eval.js`); both columns 
   A second file, made to be harder (92 invented names that share first names and surnames, and a message sent
   while Nano was still reading): the gate stopped and asked about 4 names, and one first name left next to a twin
   surname ("Ulbett", in a pair whose surname was already sealed), without a warning. Reading took 102 s.
+  The gate now asks about an unknown capitalised word beside a one-word twin, in both orders. On the held-out half it
+  newly asked about 29 of 2,843 documents: 29 real half-names caught, for 59 needless suggestions.
+- **Sending right after attaching.** In a visible window, one run each, time from Enter to the request: the three
+  sample files with Enter about a second after attaching, 58 s at first, 27 s now; the same files and an image, as
+  soon as the image is ready, 59 s at first (50 s after attaching), 24 s now (18 s after attaching); after a pause,
+  1.4 s. Sending used to interrupt the reading of the files it needed and to read every file a second time; a file
+  Nano has read to the end is no longer read again to be sent, as was already the case for long documents.
+  What is left is Nano's first reading of each file.
+- **Tried and dropped.** Taking the emails, phones and accounts the rules seal out of the text Nano reads: on 180 tune
+  documents, 7% less time, but 326 of 350 values against 332. Hiding known values from the second reading: Nano lists
+  the marks instead.
+- **Requests sealed by mistake.** 48 short requests that hold nothing personal, in English and French (written for
+  this check, half to tune on): Nano made the app swap something in 7 of 24, now 1; on the other half 4 of 24, now 3.
+  On the 180 held-out documents, the same Nano answers before and after: 358 of 376 values (95.2%), 133 names and 152
+  false positives, all unchanged. This fourth run of Nano found a little more than the table above, and sealed more.
+- **A stand-in written in the other alphabet.** The flag compares sounds. Arabic spellings of the stand-in names from
+  Wikidata, half of the names to tune on, first names with surnames, on the other half: 77.4% of whole names
+  recognised, now 92.8% (1,308 of 1,409). On 1,000 Arabic WikiANN sentences with 200 stand-ins per culture, the extra
+  flags where nothing was rewritten are about 1 in 25,000 pairs (264 to 288 in 600,000).
+  A short name ("Léa Roux"), a translated one ("Guillaume" as وليم) and a first name alone can still pass without a flag.
 - **Small sample.** With 20 documents, one document moves a row by several points: read the total
   row and the direction, not the decimals. One machine, one Chrome version. The filters were improved between
   the two runs on tune documents, ordinary prompts and our own test files, never on held-out ones.
@@ -99,6 +128,12 @@ under a black shape. 45 more Word files (`scripts/make-shape-files.ps1`) draw a 
 in five formats: the covered line is never read. Only the PDF reader knows exactly what is covered; the others
 leave out every paragraph the shape could cover, or refuse the file when its place cannot be known. All checks pass; mammoth, an independent reader, finds no visible word that ours
 misses. PDF pages are drawn and text without ink is left out (`src/core/documents.test.ts`).
+
+Images are read in English, French and Arabic in one pass (`src/core/image.ts`). Measured on twelve pictures drawn for
+this, in a browser, English and French alone against all three: words read on the eight Latin pictures 413 and 413 of 420; Arabic
+words on the other four 0 and 76 of 77; time on the eight Latin pictures 3.6 s and 4.1 s in all. A Latin word beside Arabic was misread
+once ("AB123456" as "88123456"), so a page with Arabic is read a second time without it and the surer reading wins.
+Printed text drawn by us, two fonts, no photographs: read it as "does not break", not as an accuracy figure.
 
 `src/redteam/encoded.test.ts`: 30 encodings of the same personal data (entities, JSON, URL and mail escapes,
 base64 in six forms, base32, hex, character codes, letter spacing). 22 left readable before, none now.

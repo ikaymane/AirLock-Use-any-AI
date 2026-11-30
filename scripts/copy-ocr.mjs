@@ -9,9 +9,10 @@ const OUT = 'public/ocr';
 const files = [
   ['node_modules/tesseract.js/dist/worker.min.js', 'worker.min.js'],
   ...['tesseract-core-lstm', 'tesseract-core-simd-lstm', 'tesseract-core-relaxedsimd-lstm'].map((c) => [`node_modules/tesseract.js-core/${c}.wasm.js`, `core/${c}.wasm.js`]),
-  // "best_int" models: small and accurate enough for documents (eng 2.9 MB, fra 0.7 MB)
+  // "best_int" models: small and accurate enough for documents (eng 2.9 MB, fra 0.7 MB, ara 1.7 MB)
   ['node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'lang/eng.traineddata.gz'],
   ['node_modules/@tesseract.js-data/fra/4.0.0_best_int/fra.traineddata.gz', 'lang/fra.traineddata.gz'],
+  ['node_modules/@tesseract.js-data/ara/4.0.0_best_int/ara.traineddata.gz', 'lang/ara.traineddata.gz'],
 ];
 for (const [from, to] of files) {
   const dest = join(OUT, to);

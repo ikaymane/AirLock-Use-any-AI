@@ -11,6 +11,7 @@ npm ci
 npm run dev          # http://localhost:5173
 npx tsc --noEmit -p .
 npx vitest run       # rewrites the date in BENCHMARK.md: put it back if nothing else changed
+npm run e2e          # screen tests (first: npx playwright install chromium --only-shell)
 npm run build
 ```
 

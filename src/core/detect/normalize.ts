@@ -98,6 +98,23 @@ export function stripInvisible(s: string): string {
   return s.replace(INVISIBLE_G, '');
 }
 
+// A family or a red heart is written with a joiner or a variation selector: kept only where an emoji needs them
+const EMOJI = String.raw`\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?`;
+const EMOJI_SEQ = new RegExp(String.raw`${EMOJI}(?:\u200D${EMOJI}){0,8}|[0-9#*]\uFE0F\u20E3`, 'gu');
+const HAS_JOINER = /[\u200D\uFE0F]/;
+
+/** An answer without its invisible characters, except the joiners inside an emoji. */
+export function cleanAnswer(s: string): string {
+  if (!HAS_JOINER.test(s)) return stripInvisible(s);
+  let out = '';
+  let pos = 0;
+  for (const m of s.matchAll(EMOJI_SEQ)) {
+    out += stripInvisible(s.slice(pos, m.index!)) + m[0];
+    pos = m.index! + m[0].length;
+  }
+  return out + stripInvisible(s.slice(pos));
+}
+
 /** Decode ASCII smuggled through the Unicode Tags block (U+E0020..U+E007E). */
 export function decodeTags(s: string): string {
   let out = '';
@@ -108,8 +125,9 @@ export function decodeTags(s: string): string {
   return out;
 }
 
+/** Invisible characters that cleanAnswer removes. */
 export function countInvisible(s: string): number {
-  return (s.match(INVISIBLE_G) ?? []).length;
+  return (s.match(INVISIBLE_G) ?? []).length - (cleanAnswer(s).match(INVISIBLE_G) ?? []).length;
 }
 
 /**

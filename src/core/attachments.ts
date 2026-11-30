@@ -3,6 +3,7 @@
 // The file NAME is not sent ("CV_Karim_Tazi.txt" is personal too): the prompt says "file-1.txt".
 
 import { DOC_ACCEPT, docKind, readDocument } from './docs';
+import { htmlText } from './docs/html';
 import { stripHidden } from './detect/normalize';
 
 export const ATTACH_EXT = ['txt', 'csv', 'tsv', 'md', 'markdown', 'json', 'log', 'xml', 'yaml', 'yml', 'ini', 'conf', 'html', 'htm', 'srt', 'vtt'] as const;
@@ -104,8 +105,16 @@ export async function readAttachment(file: File, already: Attachment[] = [], opt
   } else {
     text = decodeText(new Uint8Array(await file.arrayBuffer()));
     if (text === null) return fail('This file is not text, so it was not read.');
-    text = stripHidden(text);
     if (!text.trim()) return fail('This file is empty.');
+    // a web page is read as it is seen: no comments, no hidden elements, no addresses behind the words
+    if (/^html?$/.test(extOf(file.name)) || file.type === 'text/html') {
+      const page = htmlText(text);
+      hidden = page.hidden;
+      text = tidy(page.text);
+      if (!text) return fail(hidden ? 'All the text in this file is hidden, so it was not read.' : 'No text was found in this file.');
+      note = 'visible text';
+    }
+    text = stripHidden(text);
   }
   if (text.length > MAX_FILE_BYTES) return fail(`Too much text (${Math.round(text.length / 1024)} KB): up to ${MAX_FILE_BYTES / 1024} KB per file.`);
   if (already.reduce((n, a) => n + a.text.length, 0) + text.length > MAX_TOTAL_BYTES) return fail(`Too much at once: up to ${MAX_TOTAL_BYTES / 1024} KB of text per message.`);

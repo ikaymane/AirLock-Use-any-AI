@@ -3,17 +3,17 @@
 // -> restore on device. Protection stays out of the way until something needs a decision.
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { AirlockSession, type CloudPort } from '../../core/pipeline';
+import { AirlockSession, forgetStoredSession, type CloudPort } from '../../core/pipeline';
 import { ChatStore, chatKeys, type ChatMeta, type LearnedTerm } from '../../core/chatStore';
 import { detectSync } from '../../core/detect';
 import { composePrompt, readAttachment, type Attachment } from '../../core/attachments';
 import { cloudChat, cloudChatStream, CLOUD_MODEL, enableOnDevice, firebaseConfigured, localReadImage, warmLocal } from '../../ai/models';
 import { nanoImageStatus, nanoStatus, type NanoStatus } from '../../ai/availability';
-import { detectNano, forgetNano } from '../../core/detect/nano';
+import { detectNano, forgetNano, inNanoQueue } from '../../core/detect/nano';
 import { redactImage } from '../../core/image';
 import { imageProblem, isImage, outboundImages, withImageText, type ImageAttachment } from './images';
 import type { EntityType, Prepared } from '../../types';
-import { loadPolicy } from '../policyStore';
+import { forgetPolicy, loadPolicy, onPolicyChange } from '../policyStore';
 import { friendlyCloudError } from '../cloudErrors';
 import { Sidebar } from './Sidebar';
 import { Composer, type ComposerHandle, type StopItem, type StopState } from './Composer';
@@ -51,6 +51,7 @@ function learnedSpans(text: string, terms: LearnedTerm[]) {
 }
 
 const uniqItems = (items: StopItem[]) => [...new Map(items.filter((i) => i.text.trim()).map((i) => [i.text.toLowerCase(), i])).values()];
+const keepOf = (s: AirlockSession) => ((s.ui as { keepHealth?: string[] } | null)?.keepHealth ?? []).filter((x) => typeof x === 'string');
 const turnsOf = (s: AirlockSession) => ((s.ui as { turns?: ChatTurn[] } | null)?.turns ?? []).map((t) => (t.status === 'streaming' || t.status === 'thinking' ? { ...t, status: 'stopped' as const } : t));
 
 export default function Chat({ onDashboard }: { onDashboard(): void }) {
@@ -78,7 +79,11 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
   const [nano, setNano] = useState<NanoStatus>('unsupported');
   const [nanoProgress, setNanoProgress] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
-  const [policy] = useState(loadPolicy);
+  const [policy, setPolicy] = useState(loadPolicy);
+  useEffect(() => onPolicyChange(() => setPolicy(loadPolicy())), []);
+  /** Illnesses this chat's user chose to send as written, and those in the message being typed. */
+  const [keepHealth, setKeepHealth] = useState<string[]>([]);
+  const [liveHealth, setLiveHealth] = useState<string[]>([]);
   const [sideOpen, setSideOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [confirmForget, setConfirmForget] = useState(false);
@@ -190,6 +195,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setActiveId(null);
     setSession(null);
     setTurns([]);
+    setKeepHealth([]);
     setStop(null);
     pending.current = null;
     setDraft('');
@@ -209,6 +215,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     setActiveId(id);
     setSession(s);
     setTurns(turnsOf(s));
+    setKeepHealth(keepOf(s));
     setStop(null);
     pending.current = null;
     if (!keepDraft) (stopReading(), setDraft(''), setFiles([]), setImages([]));
@@ -229,6 +236,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         for (const s of sessions.current.values()) s.dispose();
         sessions.current.clear();
         await store.reload();
+        setPolicy(loadPolicy());
         syncChats();
         newChat();
         return;
@@ -248,10 +256,14 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     const text = withImageText(composePrompt(draft, files), images);
     const painted = images.reduce((n, i) => n + (i.mode === 'image' ? (i.red?.covered ?? 0) : 0), 0);
     const t = window.setTimeout(() => {
-      setLiveCount(painted + (text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }).length : 0));
+      const found = text.trim() ? detectSync(text, { policy, manual: learnedSpans(text, store.protect), ignored: store.ignore }) : [];
+      const ill = [...new Map(found.filter((s) => s.type === 'HEALTH' && s.source !== 'manual').map((s) => [s.value.toLowerCase(), s.value])).values()];
+      setLiveHealth((old) => (old.join('\n') === ill.join('\n') ? old : ill));
+      const keep = new Set(keepHealth);
+      setLiveCount(painted + found.filter((s) => !(s.type === 'HEALTH' && keep.has(s.value.toLowerCase()))).length);
     }, files.length || images.length ? 300 : 150);
     return () => window.clearTimeout(t);
-  }, [draft, files, images, policy, store]);
+  }, [draft, files, images, policy, store, keepHealth]);
 
   // ---------- Nano reads the message while it is being written, on this device ----------
   useEffect(() => {
@@ -283,9 +295,11 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }
     if (nanoImages) {
       patchImage(img.id, { step: 'Gemini Nano is reading it on this device' });
-      nanoText = await localReadImage(img.file).catch(() => undefined);
+      nanoText = await inNanoQueue(() => localReadImage(img.file)).catch(() => undefined);
     }
     if (!red && !nanoText) return patchImage(img.id, { status: 'error', step: undefined, error: `Could not read this image on the device${ocrError ? ` (${ocrError})` : ''}. Nothing was sent.` });
+    // what the image says is checked from now on too, not only once the message is sent
+    if (useNano && nanoText) void detectNano(withImageText('', [{ ...img, status: 'ready', mode: 'text', red, nanoText }]), { budgetMs: 120_000, background: true }).catch(() => {});
     // the image never leaves when Nano could read it; otherwise the painted-over copy is the default
     patchImage(img.id, { status: 'ready', step: undefined, red, nanoText, mode: nanoText || !red ? 'text' : 'image' });
   };
@@ -399,7 +413,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     } finally {
       if (abortRef.current === ac) abortRef.current = null;
       setStreaming(false);
-      s.ui = { turns: local };
+      s.ui = { turns: local, keepHealth: keepOf(s) };
       s.saveNow();
       announce({ type: 'chat', id });
       if (activeRef.current === id) composer.current?.focus();
@@ -424,7 +438,8 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         await s.ready;
       }
       s.ignored = [...store.ignore];
-      const p = await s.prepare(prompt, { useNano, policy }, learnedSpans(prompt, store.protect), await outboundImages(imgs.filter((i) => i.status === 'ready')));
+      s.ui = { turns: turnsOf(s), keepHealth };
+      const p = await s.prepare(prompt, { useNano, policy, keepHealth }, learnedSpans(prompt, store.protect), await outboundImages(imgs.filter((i) => i.status === 'ready')));
       if (!p.gate.passed || p.gate.suggestions.length) {
         // the rare moment protection needs a decision: keep the draft, ask in one line
         pending.current = { p, text, files: attached, images: imgs, s, id };
@@ -480,7 +495,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     }
     const rest = turns.filter((x) => x.id !== t.id);
     setTurns(rest);
-    if (session) session.ui = { turns: rest };
+    if (session) session.ui = { turns: rest, keepHealth };
     void send(t.user);
   };
 
@@ -528,6 +543,10 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
     for (const s of sessions.current.values()) s.dispose();
     sessions.current.clear();
     await store.forgetAll();
+    // the dashboard's session and the company policy hold real names too
+    await forgetStoredSession();
+    forgetPolicy();
+    setPolicy(loadPolicy());
     syncChats();
     newChat();
     announce({ type: 'forget' });
@@ -543,11 +562,14 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
       } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         toggleSidebar();
-      } else if (e.key === 'Escape' && abortRef.current) abortRef.current.abort();
+      } else if (e.key === 'Escape') {
+        if (confirmForget) setConfirmForget(false);
+        else abortRef.current?.abort();
+      }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [newChat, toggleSidebar]);
+  }, [newChat, toggleSidebar, confirmForget]);
 
   const enableNano = async () => {
     setNanoProgress(0);
@@ -678,7 +700,14 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
           preparing={preparing}
           disabledReason={disabledReason}
           shieldCount={liveCount}
+          busyNote={useNano ? 'Gemini Nano is reading, on this device' : 'Checking, on this device'}
           stop={stop}
+          health={{ swapped: liveHealth.filter((h) => !keepHealth.includes(h.toLowerCase())), kept: liveHealth.filter((h) => keepHealth.includes(h.toLowerCase())) }}
+          onKeepHealth={(keep) => {
+            const now = liveHealth.map((h) => h.toLowerCase());
+            setKeepHealth((k) => (keep ? [...new Set([...k, ...now])] : k.filter((x) => !now.includes(x))));
+            composer.current?.focus();
+          }}
           onProtect={() => void protectAndSend()}
           onSendAsIs={() => void sendAsIs()}
           onEdit={() => (setStop(null), (pending.current = null), composer.current?.focus())}
@@ -727,7 +756,7 @@ export default function Chat({ onDashboard }: { onDashboard(): void }) {
         <div className="cl-modal-scrim" onClick={() => setConfirmForget(false)}>
           <div className="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-forget-title" onClick={(e) => e.stopPropagation()}>
             <h2 id="cl-forget-title">Forget everything?</h2>
-            <p>Every chat on this device and its encryption keys will be destroyed. This can't be undone.</p>
+            <p>Every chat, the dashboard session, your company policy and their encryption keys will be destroyed on this device. This can't be undone.</p>
             <div className="cl-modal-actions">
               <button type="button" className="cl-btn ghost" onClick={() => setConfirmForget(false)} autoFocus>
                 Cancel

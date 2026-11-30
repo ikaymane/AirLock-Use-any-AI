@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Vault } from '../../core/vault';
-import { stripInvisible } from '../../core/detect/normalize';
+import { cleanAnswer } from '../../core/detect/normalize';
 import { TYPE_LABEL, TYPE_SHIELD } from '../../types';
 import { Markdown } from './markdown';
 import { Alert, Check, ChevronRight, Copy, FileText } from './icons';
@@ -144,7 +144,7 @@ export function UserMessage({ turn, fresh }: { turn: ChatTurn; fresh?: boolean }
 export function AssistantMessage({ turn, vault, onRetry, fresh }: { turn: ChatTurn; vault: Vault; onRetry?: () => void; fresh?: boolean }) {
   const restore = (t: string) => vault.restore(t).text;
   const streaming = turn.status === 'streaming' || turn.status === 'thinking';
-  const sealed = stripInvisible(turn.answerSealed ?? '');
+  const sealed = vault.mend(cleanAnswer(turn.answerSealed ?? ''));
   const source = streaming ? sealed.slice(0, vault.streamCut(sealed)) : sealed;
   const flags = turn.flags ?? [];
   return (
@@ -186,7 +186,7 @@ export function AssistantMessage({ turn, vault, onRetry, fresh }: { turn: ChatTu
                 {f.kind === 'link'
                   ? 'Link added by the AI. Check it before opening.'
                   : f.kind === 'unrestored'
-                    ? 'A detail came back reworded and could not be restored. Double-check it.'
+                    ? `“${f.text.slice(0, 60)}” is a stand-in the AI reworded: it could not be swapped back. Double-check it.`
                     : f.kind === 'hidden'
                       ? 'Hidden characters were removed from this answer.'
                       : f.kind === 'secret'
