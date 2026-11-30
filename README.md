@@ -132,6 +132,17 @@ Not covered: a computer that is already taken over, another extension reading th
 
 Documents are split in two by a hash. We improve on one half and only score the other. Nano also doubles the false alarms in the sample (58 to 115 in 9,003 words); they cost readability, not privacy. Everything is in [docs/EVAL.md](docs/EVAL.md), misses included, and the **Try to break it** tab attacks Airlock live with 53 tricks and shows the one that gets through.
 
+## Two ways in
+
+| | ChatLock, the web app | The Chrome extension (preview) |
+|---|---|---|
+| Where | [airlock-97855.web.app](https://airlock-97855.web.app) | On chatgpt.com, claude.ai and gemini.google.com |
+| The AI that answers | Gemini in the cloud, through Firebase AI Logic | The site's own: OpenAI, Anthropic or Google |
+| Where you write | ChatLock | Airlock's own panel, which the site's page cannot read |
+| On the device | Rules + Gemini Nano, through Firebase AI Logic | The same engine |
+
+The extension's content script loads before the site's own scripts. It keeps real text out of the site's box, writes only the sealed text there, presses send, and the panel restores the answer. How it works, how to load it, the live checks and their limits: [extension/README.md](extension/README.md).
+
 ## What it reads
 
 <img src="docs/readme/formats.svg" width="100%" alt="Read on the device: PDF, scans, Word, old .doc, Excel, PowerPoint, OpenDocument text, sheets and slides, RTF, email, images, text, CSV, JSON.">
@@ -195,6 +206,7 @@ src/core/secureStore.ts   keys that cannot be exported, forgetting
 src/core/pipeline.ts      the seven steps, router events, offline queue
 src/redteam/              53 attacks, 30 disguises, real documents, public datasets
 src/ui/chat/              ChatLock; src/ui/ dashboard, attack lab, landing page
+extension/                the Chrome extension: guard, courier, panel, site adapters
 ```
 
 Tests enforce that only `models.ts` may create a model, that nothing calls Chrome's Prompt API directly, and that the cloud side only ever receives sealed text. How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -213,7 +225,7 @@ Tests enforce that only `models.ts` may create a model, that nothing calls Chrom
 
 ## Roadmap
 
-A Chrome extension with its own composer (so the host site never holds a real value), an Android app, and an enterprise policy console. None of them is part of this submission.
+Taking the Chrome extension from preview to a store release, an Android app, and an enterprise policy console.
 
 ## Team and licence
 
@@ -223,4 +235,4 @@ A Chrome extension with its own composer (so the host site never holds a real va
   <a href="LICENSE"><img src="docs/readme/licence.svg" width="98.5%" alt="Apache License 2.0. Use it, change it, share it. Geist typeface by Vercel, OFL."></a>
 </p>
 
-The [extension](https://github.com/Nassimegha/airlock/tree/main/apps/extension) lives in its own repository and is not part of this submission.
+The Chrome extension is in [`extension/`](extension/), in this repository. It is a preview next to the web app, which stays the entry's main path to Gemini.
