@@ -28,6 +28,8 @@ Airlock is a chat (ChatLock) and a security dashboard that sit between you and G
 
 It reads files the way you do: PDF, Office, OpenDocument, RTF, email, scans and images, in the browser. A name under a black box, white text, a hidden column: if your eye cannot see it, it does not leave. And it works without Gemini Nano, with rules alone.
 
+There are two ways in. ChatLock, our own web chat, is the main one: Gemini answers, through Firebase AI Logic. The second is a Chrome extension, a preview, for people who stay on ChatGPT, Claude or Gemini: you write in Airlock's panel on the site, the site only gets the sealed text, and the answer is restored in the panel. There the cloud AI is the site's own, which is not Firebase; on the device it is the same engine.
+
 ## How we built it, and how Firebase AI Logic is used
 
 React and TypeScript, no server of ours. Both models are reached through **Firebase AI Logic**, from one file (`src/ai/models.ts`), by two doors that never mix:
@@ -63,7 +65,7 @@ A privacy promise cannot rest on somebody else's flag. A graceful fallback can h
 
 ## What's next
 
-A Chrome extension with its own composer, so that the site you are on never holds a real value; an Android app; a policy console for companies.
+The Chrome extension, from preview to a store release; an Android app; a policy console for companies.
 
 ## Built with
 
