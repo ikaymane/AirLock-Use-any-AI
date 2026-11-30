@@ -253,8 +253,8 @@ Taking the Chrome extension from preview to a store release, an Android app, and
 ## Team and licence
 
 <p align="center">
-  <a href="https://github.com/ikaymane"><img src="docs/readme/team-aymane.svg" width="49%" alt="Aymane, @ikaymane. Built: web app, architecture, UI. Security: vault and twins, double lock, document readers, Gemini Nano."></a>
-  <a href="https://github.com/Nassimegha"><img src="docs/readme/team-nassime.svg" width="49%" alt="Nassime, @Nassimegha. Built: Chrome extension. Security: six country packs, checksums, 42-text test corpus."></a>
+  <a href="https://github.com/ikaymane"><img src="docs/readme/team-aymane.svg" width="49%" alt="Aymane, @ikaymane. Built: architecture, web app, UI. Security: vault and twins, double lock, document readers, Gemini Nano."></a>
+  <a href="https://github.com/Nassimegha"><img src="docs/readme/team-nassime.svg" width="49%" alt="Nassime, @Nassimegha. Built: Chrome extension, live site tests. Security: page guards, six country packs, checksums, 42-text test corpus."></a>
   <a href="LICENSE"><img src="docs/readme/licence.svg" width="98.5%" alt="Apache License 2.0. Use it, change it, share it. Geist typeface by Vercel, OFL."></a>
 </p>
 

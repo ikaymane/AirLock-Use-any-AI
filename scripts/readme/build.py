@@ -255,8 +255,8 @@ def cut(s, x, y, t, size, fill='#c9cdd3', w=400, **k):  # laser engraving: a dar
     return s.text(x, y - 1.2, t, size, '#000', w, attr='opacity=".7"', **k) + s.text(x, y, t, size, fill, w, **k)
 def mark(x, y, k, col, sw=3.2, extra=''):
     return f'<g transform="translate({x} {y}) scale({k})" {extra}><g fill="none" stroke="{col}" stroke-width="{sw}" stroke-linejoin="round"><rect x="2.1" y="2.1" width="27.8" height="27.8" rx="6.5"/><path d="M10.5 24V15.5a5.5 5.5 0 0 1 11 0V24"/></g><circle cx="16" cy="18.5" r="2.1" fill="{col}"/></g>'
-TEAM = [('aymane', 'Aymane', '@ikaymane', [('Built', ['Web app, architecture, UI']), ('Security', ['Vault and twins, double lock,', 'document readers, Gemini Nano'])]),
-        ('nassime', 'Nassime', '@Nassimegha', [('Built', ['Chrome extension']), ('Security', ['Six country packs, checksums,', '42-text test corpus'])])]
+TEAM = [('aymane', 'Aymane', '@ikaymane', [('Built', ['Architecture, web app, UI']), ('Security', ['Vault and twins, double lock,', 'document readers, Gemini Nano'])]),
+        ('nassime', 'Nassime', '@Nassimegha', [('Built', ['Chrome extension, live site tests']), ('Security', ['Page guards, six country packs,', 'checksums, 42-text test corpus'])])]
 def team():
     W, H = 600, 378  # the proportions of a bank card
     for i, (k, nm, at, rows) in enumerate(TEAM):
