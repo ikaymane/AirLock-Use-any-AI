@@ -162,10 +162,10 @@ Files are read in the browser and never uploaded; their names never leave either
 
 Then press **3 protected** under your message to see exactly what left your device.
 
-**On your machine** (Node 24, as in CI; the folder name matters on Windows, because the repository's name ends with a dot):
+**On your machine** (Node 24, as in CI):
 
 ```bash
-git clone https://github.com/ikaymane/AirLock-Use-any-AI.-Keep-every-secret..git airlock
+git clone https://github.com/ikaymane/AirLock-Use-any-AI.-Keep-every-secret.git airlock
 cd airlock
 npm ci
 npm run dev          # http://localhost:5173
