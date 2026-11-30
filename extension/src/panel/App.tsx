@@ -7,6 +7,8 @@ import { detectSync } from '../../../src/core/detect';
 import { ATTACH_ACCEPT, composePrompt, readAttachment, type Attachment } from '../../../src/core/attachments';
 import { mask } from '../../../src/core/gate';
 import { Markdown } from '../../../src/ui/chat/markdown';
+import { Mark } from '../../../src/ui/Logo';
+import { Close, Paperclip } from '../../../src/ui/chat/icons';
 import { TYPE_LABEL, type AnswerFlag, type EntityType } from '../../../src/types';
 import { sendProtected, type Manual } from './flow';
 import type { PolicyPack } from '../../../src/core/detect/policy';
@@ -38,6 +40,33 @@ export interface PanelEnv {
   hide: () => void;
   onFiles: (cb: (files: File[]) => void) => void;
   onForget: (cb: () => void) => void;
+}
+
+const Gear = () => (
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </svg>
+);
+
+/** The sealed text with each fake marked, as the web app's drawer shows it (text content unchanged). */
+function Sealed({ text, fakes }: { text: string; fakes?: { fake: string }[] }) {
+  const list = [...new Set((fakes ?? []).map((f) => f.fake).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!list.length) return <>{text}</>;
+  const re = new RegExp(`(${list.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g');
+  return (
+    <>
+      {text.split(re).map((part, i) =>
+        i % 2 ? (
+          <mark key={i} className="ap-fake">
+            {part}
+          </mark>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
 }
 
 const turnsOf = (s: AirlockSession): PanelTurn[] =>
@@ -287,16 +316,16 @@ export function App({ env }: { env: PanelEnv }) {
     <div className="ap" data-paused={paused || undefined}>
       <header className="ap-head">
         <div className="ap-brand">
-          <span className="ap-mark" aria-hidden />
-          <strong>Airlock</strong>
+          <Mark size={20} />
+          <strong className="ap-name">AIRLOCK</strong>
           <span className="ap-chip">{site?.enabled === false ? `Off on ${label}` : paused ? 'Paused' : `Protecting ${label}`}</span>
         </div>
         <div className="ap-tools">
           <button type="button" className="ap-icon" onClick={env.openOptions} aria-label="Settings">
-            ⚙
+            <Gear />
           </button>
           <button type="button" className="ap-icon" onClick={env.hide} aria-label="Hide Airlock">
-            ✕
+            <Close width={16} height={16} />
           </button>
         </div>
       </header>
@@ -306,13 +335,31 @@ export function App({ env }: { env: PanelEnv }) {
           {site.enabled ? `${label} changed: ${site.missing.join(', ') || 'page'} not found. Protection paused, nothing is sent.` : `Airlock is off on ${label}. Turn it on in Settings.`}
         </p>
       )}
-      <p className="ap-tier">{useNano ? 'Gemini Nano + rules, on this device' : 'Rules + policy on this device (Gemini Nano not available here)'}</p>
+      <p className="ap-tier">
+        <span className={`ap-placard${useNano ? ' ok' : ''}`}>
+          <span className="ap-clip">{useNano ? 'Gemini Nano + rules, on this device' : 'Rules + policy on this device (Gemini Nano not available here)'}</span>
+        </span>
+      </p>
 
       <div className="ap-thread" ref={thread} onScroll={onScroll} aria-live="polite">
         {!turns.length && (
           <div className="ap-empty">
-            <p>Write here instead of {label}'s box.</p>
+            <span className="ap-placard">Protected composer</span>
+            <h1>
+              Write here instead of {label}'s box.<span>Keep every secret.</span>
+            </h1>
             <p className="dim">Names, emails, IDs and secrets are swapped for realistic fakes on this device. {label} only gets the protected text; its answer is restored here.</p>
+            <ol className="ap-steps">
+              <li>
+                <b>01</b>Your real words stay in this panel. The page cannot read it.
+              </li>
+              <li>
+                <b>02</b>Each secret gets a double before anything leaves.
+              </li>
+              <li>
+                <b>03</b>The answer comes home and turns real, here only.
+              </li>
+            </ol>
           </div>
         )}
         {session &&
@@ -327,7 +374,12 @@ export function App({ env }: { env: PanelEnv }) {
                   </span>
                 ))}
               </div>
-              {t.status === 'checking' && <p className="ap-line">Checking on this device…</p>}
+              {t.status === 'checking' && (
+                <p className="ap-line wait">
+                  <i className="ap-spin" aria-hidden />
+                  Checking on this device…
+                </p>
+              )}
               {t.status === 'blocked' && t.blocked && (
                 <div className="ap-line bad" role="alert">
                   <p>Blocked, nothing was sent. {t.blocked.reason}</p>
@@ -344,7 +396,12 @@ export function App({ env }: { env: PanelEnv }) {
                   </div>
                 </div>
               )}
-              {t.status === 'sending' && <p className="ap-line">Sent to {label}, protected. Waiting for the answer…</p>}
+              {t.status === 'sending' && (
+                <p className="ap-line wait">
+                  <i className="ap-spin" aria-hidden />
+                  Sent to {label}, protected. Waiting for the answer…
+                </p>
+              )}
               {t.status === 'error' && (
                 <div className="ap-line bad" role="alert">
                   <p>{t.error}</p>
@@ -390,12 +447,17 @@ export function App({ env }: { env: PanelEnv }) {
                   <summary>
                     What left your device{t.fakes?.length ? ` · ${t.fakes.length} protected` : ''}
                   </summary>
-                  <pre dir="auto">{t.sealed}</pre>
+                  <pre dir="auto">
+                    <Sealed text={t.sealed} fakes={t.fakes} />
+                  </pre>
                   {!!t.fakes?.length && (
                     <ul>
                       {t.fakes.map((f) => (
                         <li key={f.fake}>
-                          <span className="dim">{TYPE_LABEL[f.type]}</span> {f.real} → <code>{f.fake}</code>
+                          <span className="dim">{TYPE_LABEL[f.type]}</span>
+                          <span>
+                            <span className="ap-real">{f.real}</span> → <code>{f.fake}</code>
+                          </span>
                         </li>
                       ))}
                     </ul>
@@ -437,6 +499,7 @@ export function App({ env }: { env: PanelEnv }) {
           void submit();
         }}
       >
+        <div className="ap-card">
         {(files.length > 0 || reading) && (
           <div className="ap-files">
             {files.map((f) => (
@@ -464,10 +527,11 @@ export function App({ env }: { env: PanelEnv }) {
         />
         <div className="ap-bar">
           <button type="button" className="ap-btn ghost" onClick={() => fileInput.current?.click()} aria-label="Attach a file">
+            <Paperclip width={15} height={15} />
             Attach
           </button>
           <input ref={fileInput} type="file" multiple hidden accept={ATTACH_ACCEPT} onChange={(e) => (void addFiles(Array.from(e.target.files ?? [])), (e.target.value = ''))} />
-          <span className="ap-count" aria-live="polite">
+          <span className={`ap-count${live ? ' on' : ''}`} aria-live="polite">
             {live ? `${live} will be protected` : draft.trim() ? 'Nothing sensitive found yet' : ''}
           </span>
           {abort.current ? (
@@ -480,6 +544,8 @@ export function App({ env }: { env: PanelEnv }) {
             </button>
           )}
         </div>
+        </div>
+        <p className="ap-foot">Every secret found gets a double before it leaves. Check "What left your device".</p>
       </form>
     </div>
   );

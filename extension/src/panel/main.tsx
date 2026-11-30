@@ -43,8 +43,9 @@ async function boot() {
     onForget();
   };
 
-  const theme = matchMedia('(prefers-color-scheme: light)');
-  const applyTheme = () => (document.documentElement.dataset.theme = theme.matches ? 'light' : 'dark');
+  // light (the web app's Glacier theme) unless the system asks for dark, like ChatLock's default
+  const theme = matchMedia('(prefers-color-scheme: dark)');
+  const applyTheme = () => (document.documentElement.dataset.theme = theme.matches ? 'dark' : 'light');
   applyTheme();
   theme.addEventListener('change', applyTheme);
 

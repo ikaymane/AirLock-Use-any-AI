@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import { Mark } from '../../../src/ui/Logo';
 import { POLICY_KEY, loadPolicy } from '../../../src/ui/policyStore';
 import { ADAPTERS } from '../sites';
 import { getSwitches, isOn, setSwitch, type SiteSwitches } from '../settings';
@@ -34,11 +36,20 @@ function Options() {
 
   return (
     <main className="op">
+      <div className="op-brand">
+        <Mark size={24} />
+        <b>AIRLOCK</b>
+      </div>
+      <span className="ap-placard">Extension · settings</span>
       <h1>Airlock settings</h1>
       <p className="dim">Preview: protection for ChatGPT, Claude and Gemini, next to the Airlock web app. Everything here stays on this device.</p>
 
       <section>
-        <h2>Protected sites</h2>
+        <div className="op-head">
+          <h2>Protected sites</h2>
+          <span className="ap-placard ok">On this device</span>
+        </div>
+        <div className="op-body">
         {ADAPTERS.map((a) => (
           <label key={a.id} className="op-row">
             <input
@@ -53,10 +64,15 @@ function Options() {
           </label>
         ))}
         <p className="dim">When a site is off, Airlock does nothing on it and your text goes to the site as you type it.</p>
+        </div>
       </section>
 
       <section>
-        <h2>Company terms</h2>
+        <div className="op-head">
+          <h2>Company terms</h2>
+          <span className="ap-placard">Policy</span>
+        </div>
+        <div className="op-body">
         <label htmlFor="terms" className="dim">
           One per line: project names, clients, code names. They are protected like names.
         </label>
@@ -64,10 +80,15 @@ function Options() {
         <button type="button" className="ap-btn" onClick={saveTerms}>
           Save terms
         </button>
+        </div>
       </section>
 
-      <section>
-        <h2>Forget everything</h2>
+      <section className="op-danger">
+        <div className="op-head">
+          <h2>Forget everything</h2>
+          <span className="ap-placard warn">Cannot be undone</span>
+        </div>
+        <div className="op-body">
         <p className="dim">Deletes every conversation's vault (real ↔ fake), its history and the encryption key, on this device.</p>
         {confirm ? (
           <div className="ap-row">
@@ -83,6 +104,7 @@ function Options() {
             Forget everything
           </button>
         )}
+        </div>
       </section>
       <p role="status" className="op-saved">
         {saved}
@@ -91,6 +113,5 @@ function Options() {
   );
 }
 
-const theme = matchMedia('(prefers-color-scheme: light)');
-document.documentElement.dataset.theme = theme.matches ? 'light' : 'dark';
+document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 createRoot(document.getElementById('root')!).render(<Options />);
