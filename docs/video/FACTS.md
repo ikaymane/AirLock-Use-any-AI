@@ -18,6 +18,10 @@ Every number and claim, and the line it comes from. If a line changes, the film 
 | "Without Nano, the rules still guard you" | rules tier: `docs/EVAL.md` (81.8 % on 2,843 held-out documents), `BENCHMARK.md` |
 | "Your real words never leave as plan B" | `src/ai/models.ts` (three locks), `src/ai/models.test.ts` "raw text never reaches the cloud". It is about detection: what no detector recognises is still sent |
 | airlock-97855.web.app | the Hosting site of the project (redeploy pending: see `docs/night/DEPLOY-CHECKLIST.md`) |
+| Scene 18b: chatgpt.com, gemini.google.com, claude.ai screens with the Airlock panel | Real captures of `npm run live:ext -- chatgpt,gemini,claude en`, real Google Chrome 158, 30 Nov 2026, invented data (`extension/test/fixtures/messages.json`); cropped so no account, name or history shows |
+| "ChatGPT only gets the doubles", "What the sites received held no real value" | the same run: every request body checked (50, 117 and 66 bodies), none holds a planted value (`extension/e2e/chrome-live.mjs`) |
+| "14 languages and scripts on ChatGPT and Gemini" | `extension/README.md`, live check of 29 Nov 2026 (Claude: en, fr, ja, ar) |
+| "The page never holds a real value", "No network request from the extension itself" | `extension/test/e2e.test.ts` and `npm run e2e:ext` (recording page, real Chromium); `extension/scripts/check-dist.mjs` |
 
 Not said on purpose: "all 92 unusual names sealed". A second, harder file on 29 Nov did not reproduce it (`docs/EVAL.md`, "Long documents").
 

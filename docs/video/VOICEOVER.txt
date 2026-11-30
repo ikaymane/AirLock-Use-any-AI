@@ -33,5 +33,11 @@ One file per line, named like the id, into film2/audio/raw/<your voice>/, then:
 [p3] (narrator: low, sharp, fast) What he still misses? We publish it.
 [k1] (narrator: low, sharp, fast) Firebase AI Logic runs both brains. Nano, on your device. Gemini, in the cloud.
 [k2] (narrator: low, sharp, fast) Without Nano, the rules still guard you. And your real words never leave as plan B.
+[g1] (narrator: low, sharp, fast) Already on another AI? He comes along.
+[g2] (narrator: low, sharp, fast) Type in his panel, not in their box.
+[g3] (narrator: low, sharp, fast) ChatGPT only gets the doubles.
+[g4] (narrator: low, sharp, fast) The answer turns real. Right here.
+[g5] (narrator: low, sharp, fast) ChatGPT. Gemini. Claude. Checked live, in real Chrome.
+[g6] (narrator: low, sharp, fast) And the page never holds a real value.
 [e1] (narrator: low, sharp, fast) Use any AI. Keep every secret.
 [e3] (Airlock, small voice) Airlock!
