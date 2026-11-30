@@ -8,7 +8,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/readme/hero-light.webp">
-    <img src="docs/readme/hero-dark.webp" width="100%" alt="A machined airlock seen from the side. Three warm glass slabs enter: Salma Ouazzani, an IBAN, asthma. The inner door closes, each slab turns over and becomes cold: Nadia Mernissi, another IBAN, lower back pain. The outer door opens and only the cold ones leave.">
+    <img src="docs/readme/hero-dark.webp" width="100%" alt="Endless loop. Red labels with private data, such as Salma Ouazzani and an account number, fly into a rounded square portal and come out as blue labels with invented data, such as Nadia Mernissi. Airlock, a small blue square character, stands at the door with Gemini Nano beside it. Four AI characters wait on the other side.">
   </picture>
 </p>
 

@@ -292,9 +292,10 @@ if '--loops' in sys.argv:
     st = seq('stream', .14); loop([(f'{U}/chat-typed.png', 1.6)] + st[:-1] + [(st[-1][0], 2.2), (f'{U}/chat-left.png', 4.0)], 'loop-seal.webp', 72)
     x = seq('xray', .12); loop(x[:-1] + [(x[-1][0], 3.6)], 'loop-xray.webp', 72)
     g = seq('gate', .12); loop(g[:-1] + [(g[-1][0], 3.2)], 'loop-gate.webp', 72)
-    webp(['-framerate', '30', '-i', f'{FILM}/public/3d/section/%05d.jpg'], 'hero-dark.webp', 18, 64, 'scale=1400:-1:flags=lanczos')
-    ff('-i', f'{FILM}/public/3d/section/00075.jpg', '-vf', 'scale=1400:-1', os.path.join(OUT, 'hero-dark.png'))
-    if os.path.exists(f'{FILM}/public/3d/sectionlight/00179.png'):
-        webp(['-f', 'lavfi', '-i', 'color=c=white:s=1600x640:r=30:d=6', '-framerate', '30', '-i', f'{FILM}/public/3d/sectionlight/%05d.png'], 'hero-light.webp', 18, 64, 'null') if False else None
-        ff('-f', 'lavfi', '-i', 'color=c=white:s=1600x640:r=30:d=6', '-framerate', '30', '-i', f'{FILM}/public/3d/sectionlight/%05d.png', '-filter_complex', '[0][1]overlay=shortest=1,fps=18,scale=1400:-1:flags=lanczos', '-c:v', 'libwebp_anim', '-quality', '64', '-compression_level', '6', '-loop', '0', os.path.join(OUT, 'hero-light.webp'))
-        print('hero-light.webp', os.path.getsize(os.path.join(OUT, 'hero-light.webp')) // 1024, 'KB')
+    if os.environ.get('OLD_HERO'):  # the hero is now the Airlock portal loop (made in the film project); this rebuilds the machined one
+        webp(['-framerate', '30', '-i', f'{FILM}/public/3d/section/%05d.jpg'], 'hero-dark.webp', 18, 64, 'scale=1400:-1:flags=lanczos')
+        ff('-i', f'{FILM}/public/3d/section/00075.jpg', '-vf', 'scale=1400:-1', os.path.join(OUT, 'hero-dark.png'))
+        if os.path.exists(f'{FILM}/public/3d/sectionlight/00179.png'):
+            webp(['-f', 'lavfi', '-i', 'color=c=white:s=1600x640:r=30:d=6', '-framerate', '30', '-i', f'{FILM}/public/3d/sectionlight/%05d.png'], 'hero-light.webp', 18, 64, 'null') if False else None
+            ff('-f', 'lavfi', '-i', 'color=c=white:s=1600x640:r=30:d=6', '-framerate', '30', '-i', f'{FILM}/public/3d/sectionlight/%05d.png', '-filter_complex', '[0][1]overlay=shortest=1,fps=18,scale=1400:-1:flags=lanczos', '-c:v', 'libwebp_anim', '-quality', '64', '-compression_level', '6', '-loop', '0', os.path.join(OUT, 'hero-light.webp'))
+            print('hero-light.webp', os.path.getsize(os.path.join(OUT, 'hero-light.webp')) // 1024, 'KB')
