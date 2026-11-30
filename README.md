@@ -16,13 +16,18 @@
 
 <p align="center">
   <a href="https://airlock-97855.web.app"><b>Live demo</b></a> ·
+  <a href="https://www.youtube.com/watch?v=NP7UEJUmVys"><b>Watch the film (2:48)</b></a> ·
   <a href="#try-it-in-60-seconds"><b>Try it in 60 seconds</b></a> ·
   <a href="#three-files-to-try"><b>Three trick files</b></a> ·
-  <a href="docs/EVAL.md"><b>Measures</b></a> ·
-  <a href="docs/SUBMISSION.md"><b>Devpost text</b></a>
+  <a href="extension/README.md"><b>Chrome extension</b></a> ·
+  <a href="docs/EVAL.md"><b>Measures</b></a>
 </p>
 
-Built for **#BuildHybridAI 2026** by Aymane and Nassime. All AI goes through **Firebase AI Logic**: Gemini Nano on the device, Gemini in the cloud, with App Check.
+Built for **#BuildHybridAI 2026** by Aymane and Nassime. In the web app, all AI goes through **Firebase AI Logic**: Gemini Nano on the device, Gemini in the cloud, with App Check.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=NP7UEJUmVys"><img src="docs/readme/video.jpg" width="720" alt="Watch the film on YouTube, 2 minutes 48. Airlock stands in front of a glowing door; on the left, in red, what you type; on the right, in blue, what AI gets."></a>
+</p>
 
 <img src="docs/readme/before-after.svg" width="100%" alt="What you write: Write to Salma Ouazzani, IBAN MA64 0115 1900 0001 2050 0053 4921. Diagnosis: asthma. What leaves: Write to Nadia Mernissi, IBAN MA00 6024 9195 9437 9984 6500 3740. Diagnosis: lower back pain.">
 
@@ -151,10 +156,28 @@ Files are read in the browser and never uploaded; their names never leave either
 
 ## Try it in 60 seconds
 
+**Nothing to install:** open [airlock-97855.web.app](https://airlock-97855.web.app), press **Start a protected chat**, and send this (invented data):
+
+> Write to Salma Ouazzani, IBAN MA64 0115 1900 0001 2050 0053 4921. Diagnosis: asthma. Ask her to come on Monday.
+
+Then press **3 protected** under your message to see exactly what left your device.
+
+**On your machine** (Node 24, as in CI; the folder name matters on Windows, because the repository's name ends with a dot):
+
 ```bash
-npm install
+git clone https://github.com/ikaymane/AirLock-Use-any-AI.-Keep-every-secret..git airlock
+cd airlock
+npm ci
 npm run dev          # http://localhost:5173
 ```
+
+**The Chrome extension:**
+
+```bash
+npm run build:ext    # builds extension/dist
+```
+
+Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked**, choose `extension/dist`, then open chatgpt.com, gemini.google.com or claude.ai and write in the Airlock panel.
 
 Without any key, everything on the device works: inspect, seal, gate, files, the attack lab, and Gemini Nano if your Chrome has it. Sending to Gemini needs a Firebase project:
 
