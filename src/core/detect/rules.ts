@@ -184,6 +184,28 @@ const BEARER = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/-]{16,}=*)/g;
 const CREDS_PAIR = /\b(?:creds?|credentials?|login)\b[^\n]{0,20}?(?:\s(?:are|is)\b|[:=])\s*[^\s/|]{1,64}\s*[/|]\s*([^\s"',;]{4,128})/gi;
 // random-looking string within 40 chars after a secret-ish word: "twilio auth token 9f8e7d..."
 const NEAR_KEYWORD = /\b(?:token|key|secret|auth|sid|credential|password|signature)\b[^\n]{0,40}?(?<![A-Za-z0-9_+/=-])([A-Za-z0-9_+/=-]{16,256})(?![A-Za-z0-9_+/=-])/gi;
+// a secret word, then the value in quotes with no "=" or ":" between, as people write in chat:
+// my key "@21-21…", this is a password "99999", the wifi password for the office 'Xk!9…'
+const QUOTED_SECRET = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_-])(password|passwd|passphrase|passcode|pwd|mot de passe|mdp|pin|key|api[ _-]?key|token|secret)((?:\s+\p{L}{1,15}){0,3})\s*["'\x60“‘«]\s?([^\s"'\x60”’»]{4,128})\s?["'\x60”’»]`,
+  'giud',
+);
+const PASSWORD_WORD = /^(?:password|passwd|passphrase|passcode|pwd|mot de passe|mdp|pin)$/i;
+const FILE_OR_LINK = /^(?:https?:|www\.)|\.(?:json|ya?ml|toml|txt|csv|md|js|ts|py|html?|pdf|docx?|xlsx?|png|jpe?g|env|ini|cfg)$/i;
+
+/** A password word right before the quotes vouches for any value; words in between, or a generic
+ *  "key"/"token", need the value to look made up: "the key "name"" is a JSON field, not a secret. */
+function findQuotedSecrets(text: string): Span[] {
+  const out: Span[] = [];
+  for (const m of text.matchAll(QUOTED_SECRET)) {
+    const [, word, gap, v] = m;
+    const idx = (m as any).indices?.[3];
+    if (!idx || !passwordValue(v) || FILE_OR_LINK.test(v)) continue;
+    const ok = PASSWORD_WORD.test(word) ? !gap.trim() || /[\d\W_]/.test(v) : v.length >= 6 && /\d/.test(v) && !/^\d{1,5}$/.test(v);
+    if (ok) out.push(span(idx[0], idx[1], 'SECRET', text, 0.8));
+  }
+  return out;
+}
 const URL_WITH_TOKEN = /https?:\/\/[^\s?]{1,2048}[?&](?:token|key|api_key|apikey|access_token|auth|sig|signature|password|session|code)=[^\s&]+[^\s]*/gi;
 
 const RAW_FINDERS: Finder[] = [
@@ -198,7 +220,8 @@ const RAW_FINDERS: Finder[] = [
   regexFinder(KEY_ASSIGN, 'SECRET', { group: 1, validate: secretValue, confidence: 0.85 }),
   regexFinder(CREDS_PAIR, 'SECRET', { group: 1, validate: passwordValue, confidence: 0.8 }),
   regexFinder(NEAR_KEYWORD, 'SECRET', { group: 1, validate: looksRandom, confidence: 0.75 }),
-  regexFinder(EMAIL, 'EMAIL', { confidence: 0.99 }),
+  findQuotedSecrets,
+  regexFinder(EMAIL,'EMAIL', { confidence: 0.99 }),
   regexFinder(EMAIL_OBFUSCATED, 'EMAIL', { confidence: 0.85 }),
   findIban,
   regexFinder(RIB_MA, 'IBAN', { confidence: 0.85 }),

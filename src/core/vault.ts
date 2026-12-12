@@ -827,8 +827,24 @@ function shiftWrittenDate(s: string, days: number): string | null {
     if (!mon || !x) return null;
     return mon.write(x.getUTCMonth()) + m[2] + day(m[3], m[4], x.getUTCDate()) + m[5] + x.getUTCFullYear();
   }
-  // March 2026, décembre/44 (no day): shift from mid-month so the month moves with the session offset
-  m = s.match(/^(\p{L}+)(\s+|\/)(\d{4}|\d{2})$/u);
+  // 1st July · 15 mars · 5th of May (no year): shifted inside a leap year, so "29 February" is still a day
+  m = s.match(/^(\d{1,2})(st|nd|rd|th|er|ème|eme|e)?(\.?\s+(?:of\s+)?)(\p{L}+)$/iu);
+  if (m) {
+    const mon = parseMonth(m[4], m[3].startsWith('.'));
+    const x = mon && shift(2000, mon.idx, +m[1]);
+    if (!mon || !x) return null;
+    return day(m[1], m[2], x.getUTCDate()) + m[3] + mon.write(x.getUTCMonth());
+  }
+  // July 4th · Sept. 5
+  m = s.match(/^(\p{L}+)(\.?\s+)(\d{1,2})(st|nd|rd|th|er)?$/iu);
+  if (m) {
+    const mon = parseMonth(m[1], false);
+    const x = mon && shift(2000, mon.idx, +m[3]);
+    if (!mon || !x) return null;
+    return mon.write(x.getUTCMonth()) + m[2] + day(m[3], m[4], x.getUTCDate());
+  }
+  // March 2026, July, 2020, décembre/44 (no day): shift from mid-month so the month moves with the session offset
+  m = s.match(/^(\p{L}+)(\.?,?\s+|\/)(\d{4}|\d{2})$/u);
   if (m && (m[3].length === 4 || m[2] === '/')) {
     const short = m[3].length === 2;
     const mon = parseMonth(m[1], false);

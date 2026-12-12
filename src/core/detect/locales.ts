@@ -186,6 +186,22 @@ function plausibleDate(v: string): boolean {
   return a >= 1 && b >= 1 && ((a <= 31 && b <= 12) || (a <= 12 && b <= 31));
 }
 
+/** "1st July", "July 2020": a real day (1-31) or a year. Lowercase "may"/"march" next to a bare number is
+ *  a verb more often than a month ("you may 5 times", "march 3 miles"), so it needs an ordinal or a year. */
+function partialDate(v: string): boolean {
+  const words = v.split(/[\s.,]+/).filter((w) => w && w.toLowerCase() !== 'of');
+  const month = words.find((w) => /^\p{L}{3,}$/u.test(w));
+  const num = words.find((w) => /^\d/.test(w));
+  if (!month || !num) return false;
+  const year = /^\d{4}$/.test(num);
+  const n = parseInt(num, 10);
+  if (!year && (n < 1 || n > 31)) return false;
+  if (!year && /^\d+$/.test(num) && /^(?:may|mar|march)$/.test(month)) return false;
+  // "5th of May" is a date, "version 2 of March" is not
+  if (/\sof\s/i.test(v) && /^\d+$/.test(num)) return false;
+  return true;
+}
+
 /** International numbers: 8-15 digits once the "00" prefix and a "(0)" trunk digit are dropped. */
 function intlPhoneOk(v: string): boolean {
   const n = digitsOf(v.replace(/\(0\)/, '').replace(/^00/, '')).length;
@@ -261,6 +277,19 @@ export const INTL_PATTERNS: PatternRule[] = [
       'giu'
     ),
     { validate: plausibleDate }
+  ),
+
+  // Partial dates: "1st July", "July 4th", "15 mars", "July 2020". A day and a month (a birthday) or a month
+  // and a year (a start date) still date a person's life. The full-date rule above wins where both match.
+  rule(
+    'DATE',
+    new RegExp(
+      `(?<![\\p{L}\\d/.-])\\d{1,2}(?:st|nd|rd|th|er|ème|eme|e)?\\.?\\s+(?:of\\s+)?${MONTHS}(?![\\p{L}])|` +
+        `(?<![\\p{L}])${MONTHS}\\.?\\s+\\d{1,2}(?:st|nd|rd|th|er)?(?![\\p{L}\\d]|[:.,/]\\d)|` +
+        `(?<![\\p{L}])${MONTHS}\\.?,?\\s+(?:19|20)\\d{2}(?![\\p{L}\\d])`,
+      'giu'
+    ),
+    { validate: partialDate }
   ),
 
   // Health: English and French vocabulary, acronyms (case-sensitive), and "diagnosed with X" phrases.
